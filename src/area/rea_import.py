@@ -9,7 +9,8 @@ File format::
       "findings": [ {id, title, category, severity, evidence{file, snippet, line?},
                      impact, fix{summary, code?}, masvs?, attacker_effort?, effort?,
                      confidence?}, ... ],
-      "verdicts": [ {id, status: "confirmed"|"refuted"|"context", note, file?}, ... ],
+      "verdicts": [ {id, status: "confirmed"|"refuted"|"context", note, basis?: "traced"|"pattern",
+                   file?}, ... ],
       "coverage": ["third_party", ...]     # categories REA examined, even with no finding
     }
 """
@@ -26,7 +27,9 @@ EFFORTS = {"S", "M", "L"}
 ATTACKER = {"minutes", "hours", "days"}
 MAX_SNIPPET = 2000
 MAX_CONFIDENCE = 0.95
+PATTERN_CONFIDENCE = 0.8  # a verdict that rests on a pattern search is not as sure as a traced one
 VERDICTS = {"confirmed", "refuted", "context"}
+BASES = {"traced", "pattern"}
 
 
 def _mask_text(text: str) -> str:
@@ -151,7 +154,13 @@ def import_rea(scan: Dict[str, Any], payload: Dict[str, Any]) -> Tuple[Dict[str,
                 result.refuted.append({"id": f.id, "file": f.evidence.file, "reason": note})
                 rep.refuted.append(f.id)
             elif v["status"] == "confirmed":
-                f.confidence = MAX_CONFIDENCE
+                # "traced" means REA followed the code to the conclusion. Anything else, including
+                # a missing basis, is treated as a pattern search and gets less confidence.
+                cap = MAX_CONFIDENCE if v.get("basis") == "traced" else PATTERN_CONFIDENCE
+                f.confidence = max(f.confidence, cap)
+                if note:
+                    f.evidence.limitations = (f.evidence.limitations + " REA confirmed (%s): %s"
+                                              % (v.get("basis") or "pattern", note)).strip()
                 rep.confirmed.append(f.id)
             else:
                 f.evidence.limitations = (f.evidence.limitations + " REA context: " + note).strip()

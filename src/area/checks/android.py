@@ -270,7 +270,7 @@ def resilience_check(path: str) -> List[Finding]:
 def pinning_check(path: str) -> List[Finding]:
     b = _bundle(path)
     blobs = b.code_blobs()
-    if _present(blobs, [b"CertificatePinner", b"pin-set", b"TrustManagerFactory"]):
+    if _present(blobs, [b"CertificatePinner", b"pin-set"]):
         return []
     for n in b.names:
         if n.startswith(("res/xml/", "base/res/xml/")):

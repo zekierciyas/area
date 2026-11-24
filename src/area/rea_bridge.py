@@ -1,14 +1,44 @@
-"""REA availability detection.
+"""REA availability and prerequisites.
 
-REA runs through MCP or its own CLI, which the agent calls. This module only reports whether
-REA looks installed, so the skill can offer the deep-analysis workflow. A scan is always
-"builtin"; importing REA findings (area import) turns the result into "hybrid".
+REA runs through MCP or its own CLI, which the agent calls. This module reports whether REA looks
+installed and whether the machine meets its requirements, so the skill can offer the deep-analysis
+workflow with the right install steps. A scan is always "builtin"; importing REA findings
+(area import) turns the result into "hybrid".
 """
 from __future__ import annotations
 
 import os
+import re
 import shutil
-from typing import Optional
+import subprocess
+from typing import Callable, Dict, List, Optional, Tuple
+
+from .models import TargetKind
+
+INSTALL = "npx rea-agents setup   (or: npm install --global rea-agents; restart the agent after setup)"
+NODE_REQUIREMENT = "Node.js 22.23.4+, 24.22.1+ or 26.12.1+ (from REA's supported-targets doc)"
+
+
+def tools_dir() -> str:
+    """Where `area setup` installs Node.js, JADX and REA. Nothing outside it is touched."""
+    return os.environ.get("AREA_TOOLS") or os.path.join(os.path.expanduser("~"), ".area-tools")
+
+
+def tool_path() -> str:
+    """PATH with the tools directory first, so installed tools win over system ones."""
+    t = tools_dir()
+    parts = [os.path.join(t, "bin"), os.path.join(t, "node", "bin"), os.path.join(t, "jadx", "bin")]
+    return os.pathsep.join(parts + [os.environ.get("PATH", "")])
+
+
+def tool_env() -> Dict[str, str]:
+    env = dict(os.environ)
+    env["PATH"] = tool_path()
+    return env
+
+
+def find_tool(name: str) -> Optional[str]:
+    return shutil.which(name, path=tool_path())
 
 
 def rea_command() -> Optional[str]:
@@ -17,8 +47,8 @@ def rea_command() -> Optional[str]:
     if forced == "0":
         return None
     if forced == "1":
-        return shutil.which("rea") or "rea"
-    return shutil.which("rea") or shutil.which("rea-agents")
+        return find_tool("rea") or "rea"
+    return find_tool("rea") or find_tool("rea-agents")
 
 
 def rea_available() -> bool:
@@ -27,3 +57,63 @@ def rea_available() -> bool:
 
 def analysis_mode() -> str:
     return "builtin"
+
+
+def parse_version(text: str) -> Optional[Tuple[int, int, int]]:
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", text or "")
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+
+
+def node_supported(v: Tuple[int, int, int]) -> bool:
+    """REA supports Node 22.x from 22.23.4, 24.x from 24.22.1, and 26.12.1 or newer."""
+    if v[0] == 22:
+        return v >= (22, 23, 4)
+    if v[0] == 24:
+        return v >= (24, 22, 1)
+    return v >= (26, 12, 1)
+
+
+def _run(cmd: List[str]) -> Optional[str]:
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10, env=tool_env())
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (r.stdout or "") + (r.stderr or "")
+
+
+def prerequisites(kind: Optional[TargetKind] = None,
+                  runner: Callable[[List[str]], Optional[str]] = _run,
+                  which: Callable[[str], Optional[str]] = find_tool) -> List[Dict[str, object]]:
+    """What REA needs on this machine. Each row: name, ok, detail, fix."""
+    rows: List[Dict[str, object]] = []
+
+    node_out = runner(["node", "--version"]) if which("node") else None
+    v = parse_version(node_out or "")
+    if v is None:
+        rows.append({"name": "node", "ok": False, "detail": "Node.js not found",
+                     "fix": "Install " + NODE_REQUIREMENT})
+    else:
+        ok = node_supported(v)
+        rows.append({"name": "node", "ok": ok, "detail": "v%d.%d.%d" % v,
+                     "fix": "" if ok else "This version is not supported. Install " + NODE_REQUIREMENT})
+    rows.append({"name": "npm", "ok": bool(which("npm")), "detail": "found" if which("npm")
+                 else "not found", "fix": "" if which("npm") else "Install npm with Node.js"})
+
+    if kind in (TargetKind.ANDROID_APK, TargetKind.ANDROID_AAB, TargetKind.ANDROID_AAR):
+        java = runner(["java", "-version"]) if which("java") else None
+        jv = parse_version(java or "")
+        rows.append({"name": "jdk", "ok": jv is not None and bool(which("javac")),
+                     "detail": ("java %d.%d.%d" % jv + ("" if which("javac") else ", no javac"))
+                     if jv else "Java not found",
+                     "fix": "" if jv and which("javac") else
+                     "Install a full JDK (REA's Android workflow needs it)"})
+        rows.append({"name": "jadx", "ok": bool(which("jadx")),
+                     "detail": "found" if which("jadx") else "not found",
+                     "fix": "" if which("jadx") else
+                     "Install JADX (headless), for example `brew install jadx`"})
+    elif kind in (TargetKind.IOS_IPA, TargetKind.IOS_DYLIB):
+        rows.append({"name": "native provider", "ok": any(which(c) for c in (
+            "ghidraRun", "analyzeHeadless", "hopper", "idat64")), "detail":
+            "Hopper, Ghidra, IDA or Kuna is needed for native decompilation (not detected here)",
+            "fix": "Install one of them. Bundle and plist inspection works without it"})
+    return rows

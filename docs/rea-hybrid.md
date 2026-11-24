@@ -11,11 +11,46 @@ tells the agent what to look at and validates what the agent brings back.
 ## Install
 
 ```bash
-npx rea-agents setup
+python3 -m area status <target>    # shows what is missing
+python3 -m area setup              # installs it, printing each step
 ```
 
-Restart the agent after setup. `python3 -m area status` prints `rea_available: yes` when a `rea`
-command is on the path. REA is optional: without it every scan stays built-in and the report says so.
+`setup` installs Node.js (v26 LTS, checksum verified against nodejs.org), JADX 1.5.7 (checksum
+pinned) and `rea-agents` (via the installed npm) into `~/.area-tools` or `$AREA_TOOLS`. It changes
+nothing else: no system Node, no package manager, no agent configuration. It supports macOS and Linux
+on x64 or arm64. A JDK is also needed for Android targets and must be installed separately. The `rea`
+command it creates is `~/.area-tools/bin/rea`. To also register REA's MCP server with an agent, run
+`npx rea-agents setup` yourself and restart the agent.
+
+A comprehensive audit includes the REA step. Without REA every scan stays built-in, the scan prints a
+note, and the report says "Analysis depth: built-in static checks only".
+
+## Running REA: `area deep`
+
+```bash
+python3 -m area deep app.aar --authorized -o out/deep-app
+```
+
+It prints each step as it runs, the tool's own progress lines, hidden-line counts for noisy output
+(JADX prints thousands of warnings for obfuscated code), and a heartbeat when a step is quiet. REA's
+JSON output is saved in the results folder. The result is `rea-findings.json`.
+
+| Target | Steps |
+|---|---|
+| APK | REA release-exposure audit, REA APK signature and package evidence (saved, not interpreted yet), JADX decompile and code checks |
+| AAR, AAB | REA release-exposure audit, JADX decompile and code checks, and the declared dependencies when a `.pom` with the same name sits next to the AAR. REA's Android commands take a standalone APK, so they are skipped |
+| Electron, JavaScript | REA release-exposure audit, REA JavaScript application analysis (evidence saved, not interpreted yet) |
+| Other | REA release-exposure audit |
+
+The JADX code checks look for: hostname verification that always succeeds, trust managers that accept
+every certificate, WebView TLS errors that are ignored, ECB mode, weak hashes, key material in code,
+WebView file access, sensitive values in logs. They also give verdicts on built-in findings: whether
+certificate pinning exists in the decompiled code, whether the root check is ever called, and whether
+a signature or integrity API is referenced. These are pattern checks on decompiled code, so their verdicts have the `pattern` basis.
+
+An AAR does not bundle its dependencies. They are declared in the `.pom` published with the release,
+so the dependency step lists them with versions (`REA-SDK-001`, informational, no vulnerability data)
+and flags version ranges, `+` and snapshots (`REA-DEP-001`). Without a `.pom`, `deep` says so.
 
 ## Workflow
 
@@ -63,9 +98,11 @@ Schema: [schemas/rea-findings.schema.json](../schemas/rea-findings.schema.json).
 
 ## Verdicts
 
-A verdict acts on a built-in finding:
+A verdict acts on a built-in finding. It may carry a `basis`: `traced` if REA followed the code to
+the conclusion, `pattern` (the default) if it rests on a pattern search.
 
-- `confirmed`: confidence is raised to 0.95.
+- `confirmed`: confidence is raised to 0.8 for a `pattern` basis and to 0.95 for a `traced` one. It is
+  never lowered. The note is added to the finding's limitations.
 - `refuted`: the finding is removed from the score and listed in the report under the false positives
   that REA verification removed, with the note. A note is required.
 - `context`: the note is added to the finding's limitations.

@@ -93,6 +93,10 @@ def build_blocks(scan: Dict[str, Any], audience: str = "developer") -> List[Bloc
                        "assessed categories." % sc["coverage"]))
         if sc["cap"]:
             B.append(("p", "The score is capped because a %s finding exists." % sc["cap"]))
+    if prov["analysis_mode"] == "builtin":
+        B.append(("p", "**Analysis depth: built-in static checks only.** REA deep analysis (decompiled "
+                       "code, call tracing, verification of heuristic findings) was not run. This "
+                       "is not a comprehensive audit."))
     counts = {s: sum(1 for f in findings if f["severity"] == s) for s in SEV_ORDER}
     B.append(("p", "Findings: " + ", ".join("%d %s" % (counts[s], s) for s in SEV_ORDER)))
 

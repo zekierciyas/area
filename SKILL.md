@@ -9,15 +9,17 @@ Analyze a target the way an attacker would, then report how to close each weakne
 
 ## First command of a session
 
-Before any analysis, ask the user in chat, in one message:
+Ask five questions with the AskUserQuestion tool, as multiple choice with clear options. The tool takes at most four questions per call, so use two calls: questions 1 to 4, then question 5. Do not ask them as free text.
 
-1. Do you own this target, or do you have written permission to test it? Stop if no.
-2. Report format: PDF, DOCX, Markdown, HTML, or JSON.
-3. Report language.
-4. Audience: developer (code-level fixes) or executive (risk summary).
-5. Mask secrets in the report? Default yes.
+1. **Authorization** - "Do you own this target, or do you have written permission to test it?" Options: "I own it", "I have written permission", "No". On "No", stop and explain why.
+2. **Report format** - Options: "Markdown", "HTML", "PDF", "DOCX". JSON is available through "Other".
+3. **Report language** - Options: "English", "Turkish (translated from the English report)". Other languages through "Other".
+4. **Audience** - Options: "Developer (code-level fixes)", "Executive (risk summary)".
+5. **Secrets and evidence** - "Secret values are always masked in every output. Also create an evidence bundle (zip with a hash manifest)?" Options: "Masking only", "Masking and evidence bundle".
 
 Remember the answers for the session. Do not ask again.
+
+REA deep analysis is not a question: it is mandatory. After the answers, run the REA setup and the REA analysis described below. If the user wants to skip it, they must say so in their own words. Then say plainly that the report is built-in only and not comprehensive. If REA did not run, end every scan summary with the line "REA deep analysis: not run".
 
 ## Commands
 
@@ -31,7 +33,7 @@ Remember the answers for the session. Do not ask again.
 | `/area diff <old> <new>` | Score and finding changes between two builds |
 | `/area baseline` | Record accepted risks so later reports separate them |
 
-The CLI has `scan`, `quick`, `detect`, `status`, `playbook`, `import`, `report`, `fix`, `verify`, `diff`, `baseline`, `evidence` and `audit-masking`. `report` writes Markdown, HTML, PDF, DOCX or JSON.
+The CLI has `scan`, `quick`, `detect`, `status`, `setup`, `deep`, `playbook`, `import`, `report`, `fix`, `verify`, `diff`, `baseline`, `evidence` and `audit-masking`. `report` writes Markdown, HTML, PDF, DOCX or JSON.
 
 Pick the report format and audience from the user's first-command answers: `report <scan.json> -f md|html|pdf|docx|json --audience developer|executive -o <file>`. PDF and DOCX are binary and need `-o`. HTML is self-contained, supports dark mode and prints well. The PDF is a plain layout; offer HTML if the user wants visuals. Executive reports leave out evidence and code. Reports are English. If the user wants another language, translate the Markdown report and keep ids, paths and code unchanged.
 
@@ -46,7 +48,7 @@ App Store IPAs are FairPlay-encrypted. Their code strings and class names are hi
 Run from this skill's base directory (the folder that contains this file) with `PYTHONPATH=src`. If the user installed the package with `pip install .`, the `area` command works from anywhere:
 
 ```bash
-python3 -m area status
+python3 -m area status <target>
 python3 -m area detect <target>
 python3 -m area scan <target> --authorized -o out/<name>.area.json
 python3 -m area report out/<name>.area.json -f html --audience developer -o out/<name>.html
@@ -77,18 +79,31 @@ python3 -m area baseline apply <scan.json> <baseline.json> [-o out.json]
 
 ## Deep analysis with REA
 
-A scan is always built-in (`scan_mode: builtin`). REA adds depth: decompiled code, call tracing, signatures. `python3 -m area status` prints `rea_available: yes|no`.
+A scan is always built-in (`scan_mode: builtin`). The scan prints a note about it, and the report says "Analysis depth: built-in static checks only". REA adds depth: decompiled code, call tracing, signatures, and verification of heuristic findings. **A comprehensive audit includes the REA step.** Do not present a built-in-only result as a finished audit.
 
-1. Run `scan`. Show the user the score and top findings.
-2. If REA is available and the user wants depth, ask once: "Run REA deep analysis? It reads the target with REA and adds verified findings." Do not run it without a yes.
-3. Run `python3 -m area playbook <target>`. It lists the REA tasks for this target kind and the findings file format.
-4. Do the tasks with the REA MCP tools or the `rea` CLI. Check `rea --help` for exact command names. Copy evidence from REA output.
-5. Write `rea-findings.json`, then run `python3 -m area import <scan.json> rea-findings.json -o <merged.json>`.
-6. Run `report` on the merged file. The report says "Hybrid analysis" and lists false positives that REA refuted.
+### Showing progress
+
+REA setup and REA analysis take minutes. Run them so the user sees what is happening:
+
+- Start the command with the Bash tool in the background and write its output to a log file, for example `python3 -m area setup > /tmp/area-setup.log 2>&1`.
+- Start the Monitor tool on that log (`tail -F` through `grep --line-buffered`, with a short description). Every progress line then appears in the chat: step numbers, download sizes and percentages, installer output, and "still running (Ns)" heartbeats.
+- Match failures too (`error`, `Error`, `EXIT:`), so a crash is never silent. Append `echo "EXIT:$?"` to the command so the end is visible.
+- When the run ends, summarize what happened in a few lines. Do not paste the whole log.
+
+### Standard flow
+
+1. Run `python3 -m area status <target>`. It shows `rea_available` and the prerequisites for this target kind.
+2. Run `scan`. Show the user the score and top findings.
+3. Set up REA. Run `python3 -m area setup` with progress as described above. It installs Node.js, JADX and REA into `~/.area-tools` (or `$AREA_TOOLS`) and changes nothing outside that folder. It downloads from nodejs.org and github.com only and checks checksums where it can. Tell the user before it starts what will be downloaded and how big it is. If a JDK is missing, setup cannot install it: tell the user how to install one, and stop at that step until it exists.
+4. Run `python3 -m area status <target>` again. Every prerequisite must be `[ok]`. If one is missing, report which and why, and say plainly that the report stays built-in only.
+5. Run the deep analysis: `python3 -m area deep <target> --authorized -o out/deep-<name>` with progress as described above. It runs REA's release-exposure audit, and for Android also decompiles with JADX (REA's Android provider) and checks the sources: trust managers, hostname verification, WebView TLS errors, weak ciphers, hard-coded keys, whether the root check is actually called, and verdicts on the built-in heuristic findings. REA's Android commands take a standalone APK, so for an AAR the REA part is the exposure audit and the code-level look is JADX. JSON output goes to files in the results folder. The progress shows each step, tool output lines, counts of hidden JADX warnings, and a heartbeat.
+6. For anything beyond that, `python3 -m area playbook <target>` lists more REA tasks and the findings file format. Run them with the `rea` command (`~/.area-tools/bin/rea`, `rea --help` lists commands) or the REA MCP tools, with progress as described above, and copy evidence from the REA output into the findings file.
+7. Run `python3 -m area import <scan.json> out/deep-<name>/rea-findings.json -o <merged.json>`.
+8. Run `report` on the merged file. The report says "Hybrid analysis" and lists false positives that REA refuted. Create the evidence bundle if the user chose it.
+
+REA needs Node.js 22.23.4+, 24.22.1+ or 26.12.1+. Android targets also need a full JDK and headless JADX. Native iOS analysis needs Hopper, Ghidra, IDA or Kuna. `status` checks these.
 
 Use verdicts to confirm, refute or add context to built-in heuristic findings. A refuted verdict needs a note. Imported findings are validated: they need evidence, ids like `REA-XXX-001`, secrets are masked, confidence is capped at 0.95. Rejected items are printed. Fix them and import again.
-
-If REA is missing and the user wants depth, tell them to run `npx rea-agents setup`, then restart the agent. Without REA the report states that only built-in static checks ran.
 
 ## Rules
 

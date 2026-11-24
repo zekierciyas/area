@@ -199,6 +199,8 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(set(item["properties"]["attacker_effort"]["enum"]), rea_import.ATTACKER)
         self.assertEqual(set(schema["properties"]["verdicts"]["items"]["properties"]["status"]["enum"]),
                          rea_import.VERDICTS)
+        self.assertEqual(set(schema["properties"]["verdicts"]["items"]["properties"]["basis"]["enum"]),
+                         rea_import.BASES)
 
 
 if __name__ == "__main__":

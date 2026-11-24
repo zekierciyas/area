@@ -81,7 +81,7 @@ class RaeImportTests(unittest.TestCase):
         ids = {f["id"]: f for f in merged["findings"]}
         self.assertNotIn("AREA-SECRET-001", ids)
         self.assertEqual(merged["refuted"][0]["reason"], "documented example key")
-        self.assertEqual(ids["AREA-MANIFEST-001"]["confidence"], 0.95)
+        self.assertGreaterEqual(ids["AREA-MANIFEST-001"]["confidence"], 0.8)
         self.assertIn("REA context", ids["AREA-OBF-001"]["evidence"]["limitations"])
         self.assertEqual(rep.unknown_verdicts, ["AREA-NOPE-001"])
         self.assertIn("AREA-MANIFEST-002", ids)  # refuted without a note stays

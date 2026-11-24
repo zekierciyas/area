@@ -10,7 +10,7 @@ from typing import List, Optional
 from . import __version__
 from .detect import detect_kind
 from .models import UnreadableTarget
-from .rea_bridge import analysis_mode, rea_command
+from .rea_bridge import INSTALL, analysis_mode, prerequisites, rea_command
 from .scan import AuthorizationError, run_scan
 
 
@@ -33,7 +33,8 @@ def _build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("detect", help="print detected target type")
     d.add_argument("target")
 
-    sub.add_parser("status", help="print analysis mode (rea or builtin)")
+    st = sub.add_parser("status", help="REA availability and prerequisites")
+    st.add_argument("target", nargs="?", help="tailor the prerequisites to this target")
 
     fx = sub.add_parser("fix", help="fix steps for one finding, or the list of findings")
     fx.add_argument("scan_json")
@@ -69,6 +70,15 @@ def _build_parser() -> argparse.ArgumentParser:
     ba.add_argument("baseline_json")
     ba.add_argument("-o", "--output", help="default: overwrite the scan")
 
+    su = sub.add_parser("setup", help="install Node.js, JADX and REA into the tools directory")
+    su.add_argument("--tools-dir", help="install here (default: ~/.area-tools or $AREA_TOOLS)")
+
+    dp = sub.add_parser("deep", help="run REA on a target with live progress")
+    dp.add_argument("target")
+    dp.add_argument("-o", "--out-dir", help="results folder (default: out/deep-<target name>)")
+    dp.add_argument("--authorized", action="store_true",
+                    help="confirm you own the target or have written test permission")
+
     ev = sub.add_parser("evidence", help="evidence bundle: create or verify")
     esub = ev.add_subparsers(dest="evidence_cmd", required=True)
     ec = esub.add_parser("create", help="write a hash-manifested bundle for a scan")
@@ -96,6 +106,49 @@ def _build_parser() -> argparse.ArgumentParser:
     r.add_argument("-o", "--output", help="write report here (default: stdout)")
     r.add_argument("--baseline", help="baseline file of accepted risks to apply")
     return p
+
+
+def _deep(args: argparse.Namespace) -> int:
+    from .deep import DeepError, run_deep
+
+    if not args.authorized:
+        print("error: Ownership or written test permission for the target is required. "
+              "Confirm it, then pass --authorized.", file=sys.stderr)
+        return 2
+    if not os.path.exists(args.target):
+        print("error: target not found: %s" % args.target, file=sys.stderr)
+        return 2
+    out_dir = args.out_dir or os.path.join(
+        "out", "deep-" + os.path.basename(os.path.normpath(args.target)))
+    try:
+        payload = run_deep(args.target, out_dir, lambda line: print(line, flush=True))
+    except DeepError as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 2
+    print("next: python3 -m area import <scan.json> %s -o <merged.json>"
+          % os.path.join(out_dir, "rea-findings.json"))
+    return 1 if any(not s["ok"] for s in payload["steps"]) else 0
+
+
+def _status(args: argparse.Namespace) -> int:
+    cmd = rea_command()
+    print("rea_available: " + ("yes (%s)" % cmd if cmd else "no"))
+    print("scan_mode: " + analysis_mode())
+    kind = detect_kind(args.target) if args.target else None
+    rows = prerequisites(kind)
+    print("REA prerequisites%s:" % (" for %s" % kind.value if kind else ""))
+    for r in rows:
+        print("  [%s] %s: %s" % ("ok" if r["ok"] else "missing", r["name"], r["detail"]))
+        if r["fix"]:
+            print("       fix: %s" % r["fix"])
+    ready = all(r["ok"] for r in rows)
+    if cmd:
+        print("REA is installed. Run `area playbook <target>` for the deep-analysis tasks.")
+    elif ready:
+        print("To install REA: " + INSTALL)
+    else:
+        print("Fix the missing prerequisites first, then install REA: " + INSTALL)
+    return 0
 
 
 def _read_json(path: str) -> dict:
@@ -288,10 +341,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(detect_kind(args.target).value)
         return 0
     if args.cmd == "status":
-        cmd = rea_command()
-        print("rea_available: " + ("yes (%s)" % cmd if cmd else "no"))
-        print("scan_mode: " + analysis_mode())
-        return 0
+        return _status(args)
     if args.cmd == "playbook":
         from .playbook import render_playbook
 
@@ -301,6 +351,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _import(args)
     if args.cmd in ("fix", "verify", "diff", "baseline"):
         return _lifecycle(args)
+    if args.cmd == "deep":
+        return _deep(args)
+    if args.cmd == "setup":
+        from .setup import main_setup
+
+        if args.tools_dir:
+            os.environ["AREA_TOOLS"] = os.path.abspath(args.tools_dir)
+        return main_setup()
     if args.cmd == "evidence":
         return _evidence(args)
     if args.cmd == "audit-masking":
@@ -322,6 +380,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     scan = result.to_dict()
+    print("note: built-in analysis only. REA deep analysis was not run, so this is not a "
+          "comprehensive audit. Run `area status <target>` to see what REA needs.",
+          file=sys.stderr)
     if args.baseline:
         try:
             scan = _apply_baseline(scan, args.baseline)

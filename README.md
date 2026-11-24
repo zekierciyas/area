@@ -61,8 +61,8 @@ python3 -m area report scan.json -f html --audience developer -o report.html
 python3 -m area fix scan.json AREA-MANIFEST-001
 ```
 
-Other commands: `quick`, `detect`, `status`, `playbook`, `import`, `verify`, `diff`, `baseline`,
-`evidence`, `audit-masking`. Run `python3 -m area <command> --help` for options.
+Other commands: `quick`, `detect`, `status`, `setup`, `deep`, `playbook`, `import`, `verify`, `diff`,
+`baseline`, `evidence`, `audit-masking`. Run `python3 -m area <command> --help` for options.
 
 Report formats: Markdown, HTML (self-contained, dark mode), PDF, DOCX, JSON. Audiences: `developer`
 (full findings with evidence and code) and `executive` (summary, top risks, quick wins). Reports are
@@ -81,7 +81,16 @@ A scan is always built-in. If REA is installed, the agent can run REA tasks from
 `area playbook <target>`, then merge validated findings and verdicts with `area import`. The report
 then says "Hybrid analysis". Details: [docs/rea-hybrid.md](docs/rea-hybrid.md).
 
-Install REA with `npx rea-agents setup`.
+A built-in scan alone is not a comprehensive audit: scans print a note and reports say so.
+
+```bash
+python3 -m area status <target>     # what REA needs on this machine
+python3 -m area setup               # installs Node.js, JADX and REA into ~/.area-tools, with live progress
+python3 -m area deep <target> --authorized -o out/deep-x    # runs REA and JADX checks, writes rea-findings.json
+```
+
+`setup` changes nothing outside `~/.area-tools` (set `AREA_TOOLS` to move it). Android targets also
+need a JDK, which `setup` cannot install.
 
 ## Evidence and standards
 
