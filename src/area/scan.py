@@ -1,0 +1,78 @@
+"""Scan orchestration: detect target, run registered checks, collect findings."""
+from __future__ import annotations
+
+import hashlib
+import os
+from datetime import datetime, timezone
+from typing import List
+
+from . import __version__
+from . import checks  # noqa: F401  (importing registers the checks)
+from .detect import detect_kind
+from .models import Finding, Provenance, ScanResult, Severity
+from .rea_bridge import analysis_mode
+from .registry import REGISTRY, register  # noqa: F401
+
+_SEV_ORDER = {s: i for i, s in enumerate(
+    [Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO])}
+
+
+class AuthorizationError(Exception):
+    pass
+
+
+def sha256_of(path: str) -> str:
+    h = hashlib.sha256()
+    if os.path.isdir(path):
+        for root, dirs, files in os.walk(path):
+            dirs.sort()
+            for fn in sorted(files):
+                fp = os.path.join(root, fn)
+                h.update(os.path.relpath(fp, path).encode("utf-8"))
+                with open(fp, "rb") as f:
+                    for chunk in iter(lambda: f.read(1 << 20), b""):
+                        h.update(chunk)
+        return h.hexdigest()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def run_scan(path: str, authorized: bool, quick: bool = False) -> ScanResult:
+    if not authorized:
+        raise AuthorizationError(
+            "Ownership or written test permission for the target is required. "
+            "Confirm it, then pass --authorized."
+        )
+    if not os.path.exists(path):
+        raise FileNotFoundError(path)
+
+    checks.android._bundle.cache_clear()
+    checks.ios._bundle.cache_clear()
+    checks.js._tree.cache_clear()
+    checks.dotnet._image.cache_clear()
+    kind = detect_kind(path)
+    selected = REGISTRY.get(kind, {})
+    if quick:
+        selected = {n: c for n, c in selected.items() if getattr(c, "quick", True)}
+
+    findings: List[Finding] = []
+    categories = set()
+    for _, fn in sorted(selected.items()):
+        findings.extend(fn(path))
+        categories.update(c.value for c in getattr(fn, "categories", []))
+
+    findings.sort(key=lambda f: (_SEV_ORDER[f.severity], f.id, f.evidence.file))
+
+    prov = Provenance(
+        artifact_name=os.path.basename(os.path.normpath(path)),
+        artifact_sha256=sha256_of(path),
+        kind=kind,
+        scan_timestamp=datetime.now(timezone.utc).isoformat(),
+        area_version=__version__,
+        analysis_mode=analysis_mode(),
+        enabled_checks=sorted(selected),
+        categories_assessed=sorted(categories),
+    )
+    return ScanResult(provenance=prov, findings=findings)

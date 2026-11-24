@@ -1,0 +1,172 @@
+"""Data models. The JSON shape follows schema_version 2 of the earlier prototype."""
+from __future__ import annotations
+
+import hashlib
+from dataclasses import asdict, dataclass, field
+from enum import Enum
+from typing import Any, Dict, List, Optional
+
+
+class UnreadableTarget(Exception):
+    """The target exists but cannot be parsed as the detected type."""
+
+
+class Severity(str, Enum):
+    CRITICAL = "critical"
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    INFO = "info"
+
+
+class TargetKind(str, Enum):
+    ANDROID_APK = "android_apk"
+    ANDROID_AAB = "android_aab"
+    ANDROID_AAR = "android_aar"
+    IOS_IPA = "ios_ipa"
+    IOS_DYLIB = "ios_dylib"
+    ELECTRON = "electron"
+    DOTNET = "dotnet"
+    WEB_JS = "web_js"
+    UNKNOWN = "unknown"
+
+
+class Category(str, Enum):
+    OBFUSCATION = "obfuscation"
+    ANTI_TAMPER = "anti_tamper"
+    ANTI_DEBUG = "anti_debug"
+    SECRETS = "secrets"
+    NETWORK = "network"
+    STORAGE = "storage"
+    EXPOSURE = "exposure"
+    THIRD_PARTY = "third_party"
+
+
+# Weights sum to 100. See PLAN.md.
+CATEGORY_WEIGHTS: Dict[Category, int] = {
+    Category.OBFUSCATION: 20,
+    Category.ANTI_TAMPER: 15,
+    Category.ANTI_DEBUG: 15,
+    Category.SECRETS: 15,
+    Category.NETWORK: 10,
+    Category.STORAGE: 10,
+    Category.EXPOSURE: 10,
+    Category.THIRD_PARTY: 5,
+}
+
+
+@dataclass
+class Evidence:
+    file: str
+    snippet: str = ""
+    line: Optional[int] = None
+    limitations: str = ""
+
+    @property
+    def id(self) -> str:
+        raw = "%s|%s|%s" % (self.file, self.line, self.snippet)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+    def to_dict(self) -> Dict[str, Any]:
+        d = asdict(self)
+        d["id"] = self.id
+        return d
+
+
+@dataclass
+class Fix:
+    summary: str
+    code: str = ""
+
+
+@dataclass
+class Finding:
+    id: str
+    title: str
+    category: Category
+    severity: Severity
+    evidence: Evidence
+    impact: str
+    fix: Fix
+    masvs: Optional[str] = None
+    mastg: Optional[str] = None
+    # Estimated attacker effort to exploit or bypass: minutes, hours, days.
+    attacker_effort: str = "hours"
+    effort: str = "M"  # developer effort to fix: S, M, L
+    confidence: float = 0.9
+    source: str = "area"  # "area" built-in check or "rea" MCP
+    # True when the check could not rate this category. The category is then left
+    # out of the score instead of counting as clean.
+    inconclusive: bool = False
+
+    def to_dict(self) -> Dict[str, Any]:
+        d = asdict(self)
+        d["category"] = self.category.value
+        d["severity"] = self.severity.value
+        d["evidence"] = self.evidence.to_dict()
+        return d
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "Finding":
+        ev, fx = d["evidence"], d["fix"]
+        return cls(
+            id=d["id"], title=d["title"], category=Category(d["category"]),
+            severity=Severity(d["severity"]),
+            evidence=Evidence(file=ev["file"], snippet=ev.get("snippet", ""),
+                              line=ev.get("line"), limitations=ev.get("limitations", "")),
+            impact=d["impact"], fix=Fix(summary=fx["summary"], code=fx.get("code", "")),
+            masvs=d.get("masvs"), mastg=d.get("mastg"),
+            attacker_effort=d.get("attacker_effort", "hours"), effort=d.get("effort", "M"),
+            confidence=float(d.get("confidence", 0.9)), source=d.get("source", "area"),
+            inconclusive=bool(d.get("inconclusive", False)))
+
+
+@dataclass
+class Provenance:
+    artifact_name: str
+    artifact_sha256: str
+    kind: TargetKind
+    scan_timestamp: str
+    area_version: str
+    analysis_mode: str = "builtin"  # "builtin", or "hybrid" after REA import
+    enabled_checks: List[str] = field(default_factory=list)
+    categories_assessed: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        d = asdict(self)
+        d["kind"] = self.kind.value
+        return d
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "Provenance":
+        return cls(artifact_name=d["artifact_name"], artifact_sha256=d["artifact_sha256"],
+                   kind=TargetKind(d["kind"]), scan_timestamp=d["scan_timestamp"],
+                   area_version=d["area_version"], analysis_mode=d.get("analysis_mode", "builtin"),
+                   enabled_checks=list(d.get("enabled_checks", [])),
+                   categories_assessed=list(d.get("categories_assessed", [])))
+
+
+@dataclass
+class ScanResult:
+    provenance: Provenance
+    findings: List[Finding] = field(default_factory=list)
+    # Findings that a deeper analysis showed to be false positives: {id, file, reason}.
+    refuted: List[Dict[str, str]] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        from . import SCHEMA_VERSION
+        from .scoring import score
+
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "provenance": self.provenance.to_dict(),
+            "score": score(self),
+            "findings": [f.to_dict() for f in self.findings],
+            **({"refuted": self.refuted} if self.refuted else {}),
+        }
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "ScanResult":
+        return cls(provenance=Provenance.from_dict(d["provenance"]),
+                   findings=[Finding.from_dict(f) for f in d["findings"]],
+                   refuted=list(d.get("refuted", [])))

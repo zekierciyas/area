@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "area"
+version = "0.2.0"
+description = "Anti-reverse-engineering auditor"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+android = ["androguard>=4.1"]
+pdf = ["weasyprint"]
+docx = ["python-docx"]
+
+[project.scripts]
+area = "area.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
