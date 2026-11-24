@@ -33,7 +33,7 @@ def with_hostile_finding(scan):
     f = copy.deepcopy(scan["findings"][0])
     f["id"] = "AREA-TEST-001"
     f["title"] = "Title <b>bold</b> & (parens) \\ back"
-    f["evidence"]["snippet"] = "<script>alert(1)</script>\n(unbalanced \\ é中 \x01"
+    f["evidence"]["snippet"] = "<script>alert(1)</script>\n(unbalanced \\ \u00e9\u4e2d \x01"
     f["fix"]["code"] = "a = '<img src=x onerror=alert(1)>'"
     scan["findings"].append(f)
     return scan

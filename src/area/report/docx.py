@@ -10,7 +10,7 @@ from xml.sax.saxutils import escape
 from .model import build_blocks, finding_blocks, inline_runs
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
+_BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 
 CONTENT_TYPES = (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'

@@ -43,7 +43,7 @@ App Store IPAs are FairPlay-encrypted. Their code strings and class names are hi
 
 ## Running
 
-Run from the repo root with `PYTHONPATH=src`:
+Run from this skill's base directory (the folder that contains this file) with `PYTHONPATH=src`. If the user installed the package with `pip install .`, the `area` command works from anywhere:
 
 ```bash
 python3 -m area status

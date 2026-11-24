@@ -17,7 +17,7 @@ from ..macho import MachO, is_macho, parse_macho
 from ..models import Category, Finding, Severity, TargetKind, UnreadableTarget
 from ..registry import check
 from .common import (MAX_ENTRY, list_lines, looks_obfuscated, make_finding as _finding, present,
-                     scan_secrets)
+                     open_zip, read_zip_entry, scan_secrets)
 
 IOS = (TargetKind.IOS_IPA, TargetKind.IOS_DYLIB)
 APP_RE = re.compile(r"^Payload/[^/]+\.app/")
@@ -51,16 +51,19 @@ class IosBundle:
         self._dylib_data = data
 
     def _open_ipa(self) -> None:
-        self.zip = zipfile.ZipFile(self.path)
+        self.zip = open_zip(self.path)
         self.names = sorted(self.zip.namelist())
         apps = sorted({m.group(0) for n in self.names for m in [APP_RE.match(n)] if m})
         if not apps:
             raise ValueError("no Payload/*.app directory")
         self.app_dir = apps[0]
         try:
-            self.info = plistlib.loads(self.read(self.app_dir + "Info.plist"))
+            info = plistlib.loads(self.read(self.app_dir + "Info.plist"))
+            if not isinstance(info, dict):
+                raise ValueError("Info.plist root is not a dictionary")
+            self.info = info
             exe = self.info.get("CFBundleExecutable")
-            data = self.read(self.app_dir + exe) if exe else b""
+            data = self.read(self.app_dir + exe) if isinstance(exe, str) and exe else b""
             if not is_macho(data):
                 raise ValueError("main executable is not a Mach-O file")
             self.macho = parse_macho(data)
@@ -69,9 +72,7 @@ class IosBundle:
 
     def read(self, name: str) -> bytes:
         assert self.zip is not None
-        if self.zip.getinfo(name).file_size > MAX_ENTRY:
-            return b""
-        return self.zip.read(name)
+        return read_zip_entry(self.zip, name)
 
     def entries(self):
         if self.zip is None:
@@ -111,6 +112,11 @@ def _bundle(path: str) -> IosBundle:
     return IosBundle(path)
 
 
+def _dict(value: Any) -> Dict[str, Any]:
+    """Plist values come from the target and can have any type."""
+    return value if isinstance(value, dict) else {}
+
+
 def _lib(b: IosBundle) -> bool:
     return b.kind == TargetKind.IOS_DYLIB
 
@@ -138,8 +144,8 @@ def plist_check(path: str) -> List[Finding]:
             "Ship only builds signed with a distribution profile (App Store or Enterprise).",
             "xcodebuild archive -configuration Release  # then export with a distribution profile",
             masvs="MASVS-RESILIENCE-4", effort="S", attacker="minutes", conf=1.0))
-    ats = b.info.get("NSAppTransportSecurity") or {}
-    if isinstance(ats, dict) and ats.get("NSAllowsArbitraryLoads") is True:
+    ats = _dict(b.info.get("NSAppTransportSecurity"))
+    if ats.get("NSAllowsArbitraryLoads") is True:
         out.append(_finding(
             "IOS-002", "App Transport Security is disabled", Category.NETWORK, Severity.HIGH,
             "Info.plist", "NSAllowsArbitraryLoads = true",
@@ -157,8 +163,11 @@ def plist_check(path: str) -> List[Finding]:
             "<key>UIFileSharingEnabled</key><false/>",
             masvs="MASVS-STORAGE-1", effort="S", attacker="minutes", conf=0.9))
     schemes: List[str] = []
-    for t in b.info.get("CFBundleURLTypes") or []:
-        schemes.extend(s for s in (t.get("CFBundleURLSchemes") or []) if isinstance(s, str))
+    url_types = b.info.get("CFBundleURLTypes")
+    for t in url_types if isinstance(url_types, list) else []:
+        names = _dict(t).get("CFBundleURLSchemes")
+        schemes.extend(s for s in (names if isinstance(names, list) else [])
+                       if isinstance(s, str))
     if schemes:
         out.append(_finding(
             "IOS-004", "Custom URL schemes are registered", Category.EXPOSURE, Severity.LOW,
@@ -310,7 +319,7 @@ def resilience_check(path: str) -> List[Finding]:
             "A repackaged or modified build runs without detection.",
             "Use App Attest with server-side verification and detect injected libraries.",
             masvs="MASVS-RESILIENCE-2", effort="L", attacker="hours", conf=0.6, limits=limits))
-    plist_pin = bool(b.info and (b.info.get("NSAppTransportSecurity") or {}).get("NSPinnedDomains"))
+    plist_pin = bool(b.info and _dict(b.info.get("NSAppTransportSecurity")).get("NSPinnedDomains"))
     if not plist_pin and not present(main + b.frameworks(), PIN_MARKERS):
         out.append(_finding(
             "IOS-014", "No certificate pinning found", Category.NETWORK,

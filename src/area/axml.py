@@ -51,7 +51,10 @@ def _parse_text(data: bytes) -> Element:
         e.children = [conv(c) for c in node]
         return e
 
-    return conv(ET.fromstring(data))
+    try:
+        return conv(ET.fromstring(data))
+    except ET.ParseError as e:
+        raise ValueError("malformed XML manifest: %s" % e)
 
 
 def _u16(d: bytes, o: int) -> int:
@@ -99,8 +102,8 @@ def _parse_axml(d: bytes) -> Element:
 
     root: Optional[Element] = None
     stack: List[Element] = []
-    off = _u16(d, 2)
     try:
+        off = _u16(d, 2)
         while off + 8 <= len(d):
             ctype = _u16(d, off)
             size = _u32(d, off + 4)

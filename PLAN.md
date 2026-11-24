@@ -88,6 +88,8 @@ src/area/
   report/           model.py (format-neutral blocks), md.py html.py docx.py pdf.py
 schemas/            scan and REA findings JSON schemas
 tests/
+docs/               rules, scoring, REA workflow, development
+scripts/            real_world_check.py
 ```
 
 ## Phases
@@ -100,7 +102,7 @@ tests/
 6. Report formats (Markdown, HTML, PDF, DOCX), audience switch, JSON schemas. Done.
 7. `fix`, `verify`, `diff`, `baseline`. Done.
 8. MASVS mapping and coverage matrix, evidence bundle, masking audit. Done. MASTG test ids are not mapped because they cannot be verified offline.
-9. Broader tests with real samples, documentation.
+9. Robustness tests with damaged input, parser checks on real files, documentation, CI. Done. Still open: end-to-end runs on a corpus of real, owned mobile apps.
 
 ## Acceptance criteria
 

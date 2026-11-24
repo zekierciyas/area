@@ -81,6 +81,13 @@ def _select_slice(data: bytes) -> bytes:
 
 
 def parse_macho(data: bytes) -> MachO:
+    try:
+        return _parse_macho(data)
+    except struct.error as e:
+        raise ValueError("malformed Mach-O: %s" % e)
+
+
+def _parse_macho(data: bytes) -> MachO:
     sl = _select_slice(data)
     if len(sl) < 32 or struct.unpack_from("<I", sl, 0)[0] != MH_MAGIC_64:
         raise ValueError("not a 64-bit Mach-O slice")

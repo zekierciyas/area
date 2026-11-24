@@ -2,11 +2,34 @@
 from __future__ import annotations
 
 import re
+import zipfile
+import zlib
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
-from ..models import Category, Evidence, Finding, Fix, Severity
+from ..models import Category, Evidence, Finding, Fix, Severity, UnreadableTarget
 
 MAX_ENTRY = 50 * 1024 * 1024
+ZIP_READ_ERRORS = (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError,
+                   OSError)
+
+
+def open_zip(path: str) -> zipfile.ZipFile:
+    try:
+        return zipfile.ZipFile(path)
+    except ZIP_READ_ERRORS + (ValueError,) as e:
+        raise UnreadableTarget("not a readable zip archive: %s" % e)
+
+
+def read_zip_entry(z: zipfile.ZipFile, name: str) -> bytes:
+    """Read one entry. A damaged, encrypted or unsupported entry makes the target unreadable,
+    because a scan that silently skipped it could report a clean result."""
+    info = z.getinfo(name)
+    if info.file_size > MAX_ENTRY:
+        return b""
+    try:
+        return z.read(info)
+    except ZIP_READ_ERRORS as e:
+        raise UnreadableTarget("entry %r is damaged or unsupported (%s)" % (name, type(e).__name__))
 
 
 def make_finding(rule: str, title: str, cat: Category, sev: Severity, file: str, snippet: str,

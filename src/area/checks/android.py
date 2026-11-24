@@ -14,8 +14,8 @@ from ..detect import detect_kind
 from ..models import (Category, Evidence, Finding, Fix, Severity, TargetKind,
                       UnreadableTarget)
 from ..registry import check
-from .common import (MAX_ENTRY, list_lines as _list, make_finding as _finding, present as _present,
-                     scan_secrets)
+from .common import (list_lines as _list, make_finding as _finding, present as _present,
+                     open_zip, read_zip_entry, scan_secrets)
 
 ANDROID = (TargetKind.ANDROID_APK, TargetKind.ANDROID_AAB, TargetKind.ANDROID_AAR)
 DEX_RE = re.compile(r"(?:^|/)classes\d*\.dex$")
@@ -27,17 +27,11 @@ class Bundle:
     def __init__(self, path: str):
         self.path = path
         self.kind = detect_kind(path)
-        try:
-            self.zip = zipfile.ZipFile(path)
-        except (zipfile.BadZipFile, OSError) as e:
-            raise UnreadableTarget("not a readable zip archive: %s" % e)
+        self.zip = open_zip(path)
         self.names = sorted(self.zip.namelist())
 
     def read(self, name: str) -> bytes:
-        info = self.zip.getinfo(name)
-        if info.file_size > MAX_ENTRY:
-            return b""
-        return self.zip.read(name)
+        return read_zip_entry(self.zip, name)
 
     def manifest(self) -> Tuple[Optional[Element], str]:
         name = ("base/manifest/AndroidManifest.xml"
@@ -63,11 +57,10 @@ class Bundle:
         import io
         try:
             with zipfile.ZipFile(io.BytesIO(self.read(name))) as jar:
-                return [("%s!%s" % (name, n), jar.read(n))
-                        for n in sorted(jar.namelist())
-                        if n.endswith(".class") and jar.getinfo(n).file_size <= MAX_ENTRY]
+                return [("%s!%s" % (name, n), read_zip_entry(jar, n))
+                        for n in sorted(jar.namelist()) if n.endswith(".class")]
         except zipfile.BadZipFile:
-            return []
+            raise UnreadableTarget("nested jar %r is damaged" % name)
 
     def class_names(self) -> List[str]:
         """Fully qualified class paths (a/b/C) of app code, platform classes excluded."""
