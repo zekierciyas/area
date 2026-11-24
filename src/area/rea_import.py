@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Tuple
 from .models import Category, Finding, ScanResult, Severity
 from .checks.common import SECRET_RULES, mask
 
-ID_RE = re.compile(r"^REA-[A-Z0-9]{2,12}-\d{3}$")
+ID_RE = re.compile(r"^REA-[A-Z0-9]{2,12}-[0-9]{3}$")
 EFFORTS = {"S", "M", "L"}
 ATTACKER = {"minutes", "hours", "days"}
 MAX_SNIPPET = 2000

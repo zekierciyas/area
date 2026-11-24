@@ -59,6 +59,8 @@ On the first command of a session the skill asks in chat: ownership confirmation
 4. Findings grouped by category: evidence, limitation, impact, fix with code
 5. Scope and limitations, including false positives removed after REA verification
 
+Formats: Markdown, HTML (self-contained, dark mode), PDF and DOCX (standard library, no dependencies), JSON. The executive audience keeps the summary, categories, top risks and quick wins, and drops evidence and code.
+
 Secret values are masked everywhere in the report.
 
 ## Layout
@@ -77,7 +79,8 @@ src/area/
   rea_bridge.py     REA availability
   rea_import.py     validate and merge REA findings and verdicts
   playbook.py       REA tasks per target kind
-  report/           md.py (more formats in phase 6)
+  report/           model.py (format-neutral blocks), md.py html.py docx.py pdf.py
+schemas/            scan and REA findings JSON schemas
 tests/
 ```
 
@@ -88,7 +91,7 @@ tests/
 3. iOS checks (IPA, dylib) and inconclusive scoring. Done.
 4. Electron, .NET and web/JS checks. Done.
 5. REA bridge: playbook, findings import, verdicts, hybrid mode. Done.
-6. Report formats: HTML, PDF, DOCX, JSON schema.
+6. Report formats (Markdown, HTML, PDF, DOCX), audience switch, JSON schemas. Done.
 7. `fix`, `verify`, `diff`, `baseline`.
 8. MASVS/MASTG mapping table, evidence bundle, masking audit.
 9. Broader tests with real samples, documentation.

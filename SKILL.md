@@ -31,7 +31,9 @@ Remember the answers for the session. Do not ask again.
 | `/area diff <old> <new>` | Score and finding changes between two builds |
 | `/area baseline` | Record accepted risks so later reports separate them |
 
-The CLI has `scan`, `quick`, `detect`, `status`, `playbook`, `import` and `report` (Markdown and JSON only). PDF, DOCX and HTML, `fix`, `verify`, `diff` and `baseline` arrive in later phases (see PLAN.md). If the user picks an unavailable format, say so and offer Markdown. If the user wants another report language, translate the Markdown report and keep ids, paths and code unchanged.
+The CLI has `scan`, `quick`, `detect`, `status`, `playbook`, `import` and `report`. `report` writes Markdown, HTML, PDF, DOCX or JSON. `fix`, `verify`, `diff` and `baseline` arrive in later phases (see PLAN.md).
+
+Pick the report format and audience from the user's first-command answers: `report <scan.json> -f md|html|pdf|docx|json --audience developer|executive -o <file>`. PDF and DOCX are binary and need `-o`. HTML is self-contained, supports dark mode and prints well. The PDF is a plain layout; offer HTML if the user wants visuals. Executive reports leave out evidence and code. Reports are English. If the user wants another language, translate the Markdown report and keep ids, paths and code unchanged.
 
 Android (APK, AAB, AAR), iOS (IPA, dylib), Electron (.asar, app directory, macOS .app), JavaScript bundles (.js, .mjs, .map, package directory) and managed .NET assemblies (.dll, .exe) have checks today. Unknown target kinds scan with no checks and get no score. Native Windows PE files are rejected.
 
@@ -47,7 +49,7 @@ Run from the repo root with `PYTHONPATH=src`:
 python3 -m area status
 python3 -m area detect <target>
 python3 -m area scan <target> --authorized -o out/<name>.area.json
-python3 -m area report out/<name>.area.json -f md -o out/<name>.md
+python3 -m area report out/<name>.area.json -f html --audience developer -o out/<name>.html
 ```
 
 Pass `--authorized` only after the user confirmed ownership or permission in chat.

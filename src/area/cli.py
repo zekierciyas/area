@@ -43,7 +43,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("report", help="render a report from scan JSON")
     r.add_argument("scan_json")
-    r.add_argument("-f", "--format", default="md", help="md (pdf, docx, html, json: not yet)")
+    r.add_argument("-f", "--format", default="md", help="md, html, pdf, docx or json")
+    r.add_argument("--audience", default="developer", choices=("developer", "executive"),
+                   help="developer: full findings. executive: summary, top risks, quick wins")
     r.add_argument("-o", "--output", help="write report here (default: stdout)")
     return p
 
@@ -69,28 +71,33 @@ def _import(args: argparse.Namespace) -> int:
 
 
 def _report(args: argparse.Namespace) -> int:
-    from .report import RENDERERS
+    from .report import AUDIENCES, BINARY, RENDERERS
 
-    if args.format == "json":
-        text = open(args.scan_json, encoding="utf-8").read()
-    elif args.format in RENDERERS:
-        try:
-            with open(args.scan_json, encoding="utf-8") as f:
-                scan = json.load(f)
-            text = RENDERERS[args.format](scan)
-        except (OSError, ValueError, KeyError) as e:
-            print("error: cannot render %s: %s" % (args.scan_json, e), file=sys.stderr)
-            return 2
-    else:
-        print("error: format '%s' is not available yet (available: md, json)" % args.format,
+    fmt = args.format
+    if fmt != "json" and fmt not in RENDERERS:
+        print("error: unknown format '%s' (available: %s, json)" % (fmt, ", ".join(RENDERERS)),
               file=sys.stderr)
         return 2
+    if fmt in BINARY and not args.output:
+        print("error: %s is binary, pass -o <file>" % fmt, file=sys.stderr)
+        return 2
+    try:
+        with open(args.scan_json, encoding="utf-8") as f:
+            raw = f.read()
+        if fmt == "json":
+            data: object = raw
+        else:
+            data = RENDERERS[fmt](json.loads(raw), args.audience)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print("error: cannot render %s: %s" % (args.scan_json, e), file=sys.stderr)
+        return 2
     if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(text if text.endswith("\n") else text + "\n")
+        mode = "wb" if isinstance(data, bytes) else "w"
+        with open(args.output, mode, **({} if mode == "wb" else {"encoding": "utf-8"})) as f:
+            f.write(data)  # type: ignore[arg-type]
         print("wrote " + args.output)
     else:
-        print(text)
+        print(data)
     return 0
 
 
