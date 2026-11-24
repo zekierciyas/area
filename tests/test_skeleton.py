@@ -66,7 +66,9 @@ class ScanTests(unittest.TestCase):
         make_zip(self.f, ["AndroidManifest.xml"])
 
     def test_weights_sum_100(self):
-        self.assertEqual(sum(CATEGORY_WEIGHTS.values()), 100)
+        self.assertEqual(sum(CATEGORY_WEIGHTS.values()), 95)  # resistance categories only
+        from area.models import Category
+        self.assertNotIn(Category.THIRD_PARTY, CATEGORY_WEIGHTS)
 
     def test_requires_authorization(self):
         with self.assertRaises(AuthorizationError):

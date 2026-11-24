@@ -67,7 +67,7 @@ Each vulnerable dependency becomes a finding `REA-VULN-NNN` in the third-party c
 with the advisory ids, severity and the fixed version. The severity is OSV's rating, and a record
 without one counts as medium. A match means the version is in a vulnerable range, not that the
 vulnerable code is reachable from this library, so the confidence is 0.7. After a successful check the
-inventory is no longer inconclusive and the third-party category counts toward the score. If the
+inventory is no longer inconclusive and the dependency risk score is assessed. If the
 lookup fails, the step is marked failed and the category stays inconclusive.
 
 ## Workflow

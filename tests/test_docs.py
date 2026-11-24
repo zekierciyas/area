@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from area.cli import _build_parser  # noqa: E402
 from area.compliance import RULE_CONTROLS  # noqa: E402
 from area.models import CATEGORY_WEIGHTS  # noqa: E402
-from area.scoring import CAPS, PENALTY, SCORING_VERSION  # noqa: E402
+from area.scoring import CAPS, CONFIDENT, PENALTY, SCORING_VERSION  # noqa: E402
 from test_evidence import UNMAPPED_OK  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -37,8 +37,10 @@ class DocsTests(unittest.TestCase):
         self.assertIn("Scoring version: %d" % SCORING_VERSION, doc)
         for sev, pen in PENALTY.items():
             self.assertIn("| %s | %d |" % (sev.value, pen), doc)
-        for sev, cap in CAPS:
-            self.assertIn("at most %d" % cap, doc)
+        for sev, confident, cap in CAPS:
+            self.assertRegex(doc, r"\| %s \| %s \| %d \|" % (
+                sev.value, "yes" if confident else "no", cap))
+        self.assertIn("%d%%" % int(CONFIDENT * 100), doc)
         for cat, weight in CATEGORY_WEIGHTS.items():
             self.assertRegex(doc, r"\| [^|]+ \| %d \|" % weight)
 

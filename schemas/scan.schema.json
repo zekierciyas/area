@@ -74,12 +74,15 @@
     "score": {
       "type": "object",
       "required": [
-        "scoring_version",
-        "overall",
-        "grade",
-        "coverage",
         "cap",
-        "categories"
+        "cap_at",
+        "cap_confident",
+        "categories",
+        "coverage",
+        "dependencies",
+        "grade",
+        "overall",
+        "scoring_version"
       ],
       "properties": {
         "scoring_version": {
@@ -123,11 +126,12 @@
           "additionalProperties": {
             "type": "object",
             "required": [
-              "score",
-              "weight",
               "assessed",
+              "dimension",
+              "findings",
               "inconclusive",
-              "findings"
+              "score",
+              "weight"
             ],
             "properties": {
               "score": {
@@ -137,7 +141,10 @@
                 ]
               },
               "weight": {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
               },
               "assessed": {
                 "type": "boolean"
@@ -147,7 +154,86 @@
               },
               "findings": {
                 "type": "integer"
+              },
+              "dimension": {
+                "enum": [
+                  "resistance",
+                  "dependencies"
+                ]
               }
+            }
+          }
+        },
+        "cap_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "cap_confident": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "dependencies": {
+          "type": "object",
+          "required": [
+            "score",
+            "grade",
+            "assessed",
+            "inconclusive",
+            "cap",
+            "cap_at",
+            "cap_confident",
+            "findings"
+          ],
+          "properties": {
+            "score": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "grade": {
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D",
+                "F",
+                "N/A"
+              ]
+            },
+            "assessed": {
+              "type": "boolean"
+            },
+            "inconclusive": {
+              "type": "boolean"
+            },
+            "cap": {
+              "enum": [
+                "critical",
+                "high",
+                null
+              ]
+            },
+            "cap_at": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "cap_confident": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "findings": {
+              "type": "integer"
             }
           }
         }

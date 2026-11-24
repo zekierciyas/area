@@ -87,7 +87,7 @@ def _layout(blocks: List[Any], lay: _Layout) -> None:
             lay.code(b[1])
         elif kind == "score":
             s = b[1]
-            lay.para("Overall score: %d / 100 (grade %s)" % (s["overall"], s["grade"]), "F2", 14,
+            lay.para("Overall score (RE resistance): %d / 100 (grade %s)" % (s["overall"], s["grade"]), "F2", 14,
                      before=4, after=4)
         elif kind in ("table", "categories"):
             if kind == "categories":

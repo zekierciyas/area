@@ -38,7 +38,8 @@ def blocks_to_markdown(blocks: List[Any]) -> str:
             L += [_fence(b[1]), ""]
         elif kind == "score":
             s = b[1]
-            L += ["**Overall score: %d / 100 (grade %s)**" % (s["overall"], s["grade"]), ""]
+            L += ["**Overall score (RE resistance): %d / 100 (grade %s)**" % (s["overall"], s["grade"]),
+                  ""]
         elif kind == "table":
             L += _table(b[1], b[2]) + [""]
         elif kind == "categories":

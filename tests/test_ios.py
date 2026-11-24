@@ -120,7 +120,7 @@ class IosScanTests(unittest.TestCase):
         self.assertEqual(r.findings, [])
         s = r.to_dict()["score"]
         self.assertEqual((s["overall"], s["grade"]), (100, "A"))
-        self.assertEqual(s["coverage"], 95)
+        self.assertEqual(s["coverage"], 100)
 
     def test_encrypted_binary_is_inconclusive_not_clean(self):
         make_ipa(self.ipa, INFO, make_macho(cryptid=1, extra=b"___stack_chk_fail"))

@@ -42,7 +42,8 @@ class Category(str, Enum):
     THIRD_PARTY = "third_party"
 
 
-# Weights sum to 100. See PLAN.md.
+# Weights of the RE-resistance categories (see docs/scoring.md). Third-party code is not in this
+# average: it has its own dependency-risk score.
 CATEGORY_WEIGHTS: Dict[Category, int] = {
     Category.OBFUSCATION: 20,
     Category.ANTI_TAMPER: 15,
@@ -51,8 +52,8 @@ CATEGORY_WEIGHTS: Dict[Category, int] = {
     Category.NETWORK: 10,
     Category.STORAGE: 10,
     Category.EXPOSURE: 10,
-    Category.THIRD_PARTY: 5,
 }
+DEPENDENCY_CATEGORIES = (Category.THIRD_PARTY,)
 
 
 @dataclass

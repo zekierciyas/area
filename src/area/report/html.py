@@ -23,7 +23,8 @@ pre{background:var(--code);border:1px solid var(--line);border-radius:6px;paddin
 pre code{background:none;padding:0;word-break:normal}
 .meta{color:var(--muted);margin:0 0 8px}.meta div{margin:2px 0}
 .score{display:flex;align-items:center;gap:20px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:12px 0}
-.score .num{font-size:3rem;font-weight:700;line-height:1}.score .grade{font-size:1.4rem;font-weight:700}
+.score .num{font-size:3rem;font-weight:700;line-height:1}
+.score.dep.bad .num{color:var(--critical)}.score.dep.warn .num{color:var(--medium)}.score .grade{font-size:1.4rem;font-weight:700}
 .bars{display:grid;gap:8px;margin:12px 0}.bar{display:grid;grid-template-columns:minmax(120px,220px) 1fr 110px;gap:10px;align-items:center}
 .track{height:10px;background:var(--code);border-radius:5px;overflow:hidden}.fill{height:100%;background:var(--ok)}.fill.warn{background:var(--medium)}.fill.bad{background:var(--critical)}
 .na{color:var(--muted);font-style:italic}
@@ -104,9 +105,20 @@ def render_html(scan: Dict[str, Any], audience: str = "developer") -> str:
             body.append("<pre><code>%s</code></pre>" % escape(b[1]))
         elif kind == "score":
             s = b[1]
-            body.append('<div class="score"><div class="num">%d</div><div><div class="grade">'
-                        'Grade %s</div><div class="facts">out of 100, %d%% coverage</div></div></div>'
-                        % (s["overall"], escape(s["grade"]), s["coverage"]))
+            d = s["deps"]
+            card = ('<div class="score"><div class="num">%d</div><div><div class="grade">'
+                    'Grade %s</div><div class="facts">RE resistance, out of 100, %d%% coverage</div>'
+                    '</div></div>' % (s["overall"], escape(s["grade"]), s["coverage"]))
+            if d["score"] is None:
+                card += ('<div class="score dep"><div class="num na">-</div><div><div class="grade">'
+                         'Dependency risk</div><div class="facts">%s</div></div></div>'
+                         % escape(d["status"]))
+            else:
+                level = "" if d["score"] >= 80 else " warn" if d["score"] >= 60 else " bad"
+                card += ('<div class="score dep%s"><div class="num">%d</div><div><div class="grade">'
+                         'Dependency risk, grade %s</div><div class="facts">out of 100</div></div>'
+                         '</div>' % (level, d["score"], escape(d["grade"])))
+            body.append(card)
         elif kind == "table":
             body.append(_table(b[1], b[2]))
         elif kind == "categories":
@@ -121,7 +133,7 @@ def render_html(scan: Dict[str, Any], audience: str = "developer") -> str:
                              '</div>' % (level, pct))
                 n = r["findings"]
                 bars.append('<div class="bar"><div>%s</div>%s<div class="facts">%d finding%s, '
-                            'weight %d</div></div>' % (escape(r["label"]), track, n,
+                            'weight %s</div></div>' % (escape(r["label"]), track, n,
                                                        "" if n == 1 else "s", r["weight"]))
             body.append('<div class="bars">%s</div>' % "".join(bars))
             body.append(_table(["Category", "Weight", "Score", "Findings"],

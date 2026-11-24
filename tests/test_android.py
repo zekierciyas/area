@@ -134,7 +134,7 @@ class AndroidScanTests(unittest.TestCase):
         self.assertLessEqual(s["overall"], 59)
         self.assertEqual(s["grade"], "F")
         self.assertFalse(s["categories"]["third_party"]["assessed"])
-        self.assertEqual(s["coverage"], 95)
+        self.assertEqual(s["coverage"], 100)
 
     def test_secret_is_masked(self):
         make_apk(self.apk, build_axml(BAD_MANIFEST), dex_like(PLAIN_NAMES),

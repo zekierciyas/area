@@ -70,10 +70,14 @@ in English.
 
 ## How scoring works
 
-Overall score 0-100 with a letter grade. Weighted categories, severity penalties scaled by
-confidence, caps for critical and high findings, and a coverage figure that says how much of the
-weight was assessed. A category a check could not rate is marked inconclusive and left out of the
-score instead of counting as clean. Details: [docs/scoring.md](docs/scoring.md).
+Two scores, each 0-100 with a letter grade: **RE resistance** (how hard the target is to reverse
+engineer or tamper with) and **dependency risk** (known vulnerabilities and unpinned versions in what
+it depends on). They are kept apart so an old dependency does not hide a well-protected target, and a
+strong score does not hide a vulnerable dependency. Severity penalties are scaled by confidence, caps
+for critical and high findings are harder when the finding is confirmed (confidence 80% or more), and
+a coverage figure says how much of the weight was assessed. A category a check could not rate is
+marked inconclusive and left out of the scores instead of counting as clean. Details:
+[docs/scoring.md](docs/scoring.md).
 
 ## Deep analysis with REA
 

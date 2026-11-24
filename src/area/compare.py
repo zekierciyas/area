@@ -32,6 +32,10 @@ def compare(old: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, Any]:
     delta: Optional[int] = None
     if os_["overall"] is not None and ns["overall"] is not None:
         delta = ns["overall"] - os_["overall"]
+    od, nd = os_.get("dependencies", {}), ns.get("dependencies", {})
+    dep_delta: Optional[int] = None
+    if od.get("score") is not None and nd.get("score") is not None:
+        dep_delta = nd["score"] - od["score"]
     cats: Dict[str, Optional[int]] = {}
     for c, nv in ns["categories"].items():
         ov = os_["categories"].get(c, {})
@@ -61,11 +65,15 @@ def compare(old: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, Any]:
 
     serious_new = [f for f in added if f["severity"] in ("critical", "high")]
     escalated = [c for c in changed if SEV_ORDER.index(c["new"]) < SEV_ORDER.index(c["old"])]
-    regression = bool((delta is not None and delta < 0) or serious_new or escalated)
+    regression = bool((delta is not None and delta < 0) or (dep_delta is not None and dep_delta < 0)
+                      or serious_new or escalated)
     return {
         "score": {"old": os_["overall"], "new": ns["overall"], "delta": delta,
                   "old_grade": os_["grade"], "new_grade": ns["grade"],
-                  "categories": cats},
+                  "categories": cats,
+                  "dependencies": {"old": od.get("score"), "new": nd.get("score"),
+                                   "delta": dep_delta, "old_grade": od.get("grade", "N/A"),
+                                   "new_grade": nd.get("grade", "N/A")}},
         "fixed": fixed, "new": added, "persisting": persisting, "changed": changed,
         "caveats": caveats, "regression": regression,
     }
@@ -79,8 +87,11 @@ def render_diff(d: Dict[str, Any], old_name: str = "old", new_name: str = "new")
     s = d["score"]
     L = ["# Scan comparison", "", "Old: %s  " % old_name, "New: %s" % new_name, "",
          "## Score", "",
-         "Overall: %s (%s) to %s (%s), change %s" % (
-             s["old"], s["old_grade"], s["new"], s["new_grade"], _arrow(s["delta"])), "",
+         "RE resistance: %s (%s) to %s (%s), change %s" % (
+             s["old"], s["old_grade"], s["new"], s["new_grade"], _arrow(s["delta"])),
+         "", "Dependency risk: %s (%s) to %s (%s), change %s" % (
+             s["dependencies"]["old"], s["dependencies"]["old_grade"], s["dependencies"]["new"],
+             s["dependencies"]["new_grade"], _arrow(s["dependencies"]["delta"])), "",
          "| Category | Change |", "|---|---|"]
     for c, v in s["categories"].items():
         L.append("| %s | %s |" % (c, _arrow(v)))

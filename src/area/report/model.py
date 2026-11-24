@@ -9,7 +9,7 @@ Block kinds (tuples):
   ("table", header, rows)           rows: lists of strings
   ("ul", [text, ...])
   ("code", text)
-  ("score", {overall, grade, coverage, cap})
+  ("score", {overall, grade, coverage, cap, deps: {score, grade, status}})
   ("categories", [row, ...])        row: {label, weight, score, status, findings}
   ("finding", finding_dict)         renderers may style it, or call finding_blocks()
 Inline markup allowed in text: **bold** and `code`.
@@ -40,6 +40,12 @@ TOP_RISKS = 5
 
 def sev_rank(f: Dict[str, Any]) -> int:
     return SEV_ORDER.index(f["severity"])
+
+
+def _cap_text(subject: str, sc: Dict[str, Any]) -> str:
+    how = ("a %s finding with confidence of at least 80%%" if sc["cap_confident"]
+           else "a %s finding with confidence below 80%%, which caps less hard than a confirmed one")
+    return "%s is capped at %d because of %s." % (subject, sc["cap_at"], how % sc["cap"])
 
 
 def finding_blocks(f: Dict[str, Any]) -> List[Block]:
@@ -84,15 +90,31 @@ def build_blocks(scan: Dict[str, Any], audience: str = "developer") -> List[Bloc
     ]))
 
     B.append(("h2", "Summary"))
+    dep = sc["dependencies"]
+    dep_status = ("not assessed" if not dep["assessed"] and not dep["inconclusive"] else
+                  "inconclusive" if dep["inconclusive"] else "assessed")
     if sc["overall"] is None:
-        B.append(("p", "No category could be assessed, so there is no score."))
+        B.append(("p", "No RE-resistance category could be assessed, so there is no score."))
     else:
         B.append(("score", {"overall": sc["overall"], "grade": sc["grade"],
-                            "coverage": sc["coverage"], "cap": sc["cap"]}))
-        B.append(("p", "Coverage: %d%% of the scoring weight was assessed. The score covers only "
-                       "assessed categories." % sc["coverage"]))
+                            "coverage": sc["coverage"], "cap": sc["cap"],
+                            "deps": {"score": dep["score"], "grade": dep["grade"],
+                                     "status": dep_status}}))
+        B.append(("p", "Overall score is the RE resistance score: how hard the target is to reverse "
+                       "engineer or tamper with. Coverage: %d%% of its weight was assessed. It "
+                       "covers only assessed categories." % sc["coverage"]))
         if sc["cap"]:
-            B.append(("p", "The score is capped because a %s finding exists." % sc["cap"]))
+            B.append(("p", _cap_text("The RE resistance score", sc)))
+    if dep["score"] is None:
+        B.append(("p", "Dependency risk: %s. %s" % (dep_status, (
+            "The declared dependencies were not checked against a vulnerability database."
+            if dep_status == "inconclusive" else "No dependency check ran."))))
+    else:
+        B.append(("p", "**Dependency risk: grade %s (%d / 100).** Known vulnerabilities and unpinned "
+                       "versions in what the target depends on. It is separate from the RE "
+                       "resistance score." % (dep["grade"], dep["score"])))
+        if dep["cap"]:
+            B.append(("p", _cap_text("The dependency risk score", dep)))
     if prov["analysis_mode"] == "builtin":
         B.append(("p", "**Analysis depth: built-in static checks only.** REA deep analysis (decompiled "
                        "code, call tracing, verification of heuristic findings) was not run. This "
@@ -102,7 +124,8 @@ def build_blocks(scan: Dict[str, Any], audience: str = "developer") -> List[Bloc
 
     B.append(("h2", "Categories"))
     B.append(("categories", [
-        {"label": CAT_TITLES.get(k, k), "weight": c["weight"], "score": c["score"],
+        {"label": CAT_TITLES.get(k, k),
+         "weight": c["weight"] if c["weight"] is not None else "-", "score": c["score"],
          "status": _cat_status(c), "findings": c["findings"]}
         for k, c in sc["categories"].items()]))
 

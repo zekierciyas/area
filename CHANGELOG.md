@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Scoring version 4: two scores, RE resistance and dependency risk, each with its own caps. Caps are
+  harder for findings with confidence of 80% or more. See docs/scoring.md.
+- `area setup` installs Node.js, JADX and REA into `~/.area-tools` with live progress.
+- `area deep` runs REA and JADX checks on a target and writes a REA findings file. `--osv` checks
+  declared dependencies against osv.dev.
+- Verdicts carry a basis (`traced` or `pattern`) that sets how far a confirmation raises confidence.
+- Skill asks five multiple-choice questions on the first command and treats REA as a required step.
+
 ## 0.2.0
 
 First complete version.

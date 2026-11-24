@@ -129,7 +129,8 @@ def _body(blocks: List[Any]) -> str:
             out.append(_code(b[1]))
         elif kind == "score":
             s = b[1]
-            out.append(_p("**Overall score: %d / 100 (grade %s)**" % (s["overall"], s["grade"])))
+            out.append(_p("**Overall score (RE resistance): %d / 100 (grade %s)**"
+                          % (s["overall"], s["grade"])))
         elif kind == "table":
             out.append(_table(b[1], b[2]))
         elif kind == "categories":
