@@ -76,6 +76,9 @@ src/area/
   scoring.py        score, caps, coverage
   axml.py asar.py macho.py pe.py     format readers
   checks/           android.py ios.py js.py dotnet.py common.py
+  compare.py        scan diff
+  lifecycle.py      fix guidance and fix verification
+  baseline.py       accepted risks
   rea_bridge.py     REA availability
   rea_import.py     validate and merge REA findings and verdicts
   playbook.py       REA tasks per target kind
@@ -92,7 +95,7 @@ tests/
 4. Electron, .NET and web/JS checks. Done.
 5. REA bridge: playbook, findings import, verdicts, hybrid mode. Done.
 6. Report formats (Markdown, HTML, PDF, DOCX), audience switch, JSON schemas. Done.
-7. `fix`, `verify`, `diff`, `baseline`.
+7. `fix`, `verify`, `diff`, `baseline`. Done.
 8. MASVS/MASTG mapping table, evidence bundle, masking audit.
 9. Broader tests with real samples, documentation.
 

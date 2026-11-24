@@ -31,7 +31,7 @@ Remember the answers for the session. Do not ask again.
 | `/area diff <old> <new>` | Score and finding changes between two builds |
 | `/area baseline` | Record accepted risks so later reports separate them |
 
-The CLI has `scan`, `quick`, `detect`, `status`, `playbook`, `import` and `report`. `report` writes Markdown, HTML, PDF, DOCX or JSON. `fix`, `verify`, `diff` and `baseline` arrive in later phases (see PLAN.md).
+The CLI has `scan`, `quick`, `detect`, `status`, `playbook`, `import`, `report`, `fix`, `verify`, `diff` and `baseline`. `report` writes Markdown, HTML, PDF, DOCX or JSON.
 
 Pick the report format and audience from the user's first-command answers: `report <scan.json> -f md|html|pdf|docx|json --audience developer|executive -o <file>`. PDF and DOCX are binary and need `-o`. HTML is self-contained, supports dark mode and prints well. The PDF is a plain layout; offer HTML if the user wants visuals. Executive reports leave out evidence and code. Reports are English. If the user wants another language, translate the Markdown report and keep ids, paths and code unchanged.
 
@@ -53,6 +53,21 @@ python3 -m area report out/<name>.area.json -f html --audience developer -o out/
 ```
 
 Pass `--authorized` only after the user confirmed ownership or permission in chat.
+
+## Fix, verify, diff, baseline
+
+```bash
+python3 -m area fix <scan.json> [<finding-id>]          # list by priority, or steps for one finding
+python3 -m area verify <old-scan.json> <new-target> --authorized [--ids A,B] [-o new.json]
+python3 -m area diff <old> <new> [--json] [--fail-on-regression] [--authorized]
+python3 -m area baseline create <scan.json> --reason "<why>" [--ids A,B] [--expires YYYY-MM-DD] [-o area-baseline.json]
+python3 -m area baseline apply <scan.json> <baseline.json> [-o out.json]
+```
+
+- `fix`: show the finding, impact, fix with code and how to verify. Without an id it lists findings by priority. Show the user what applies to their stack. Do not edit their code unless they ask.
+- `verify`: after the user rebuilds, rescan and check each old finding. Exit code 0 means all checked findings are closed. 1 means findings remain or a new high or critical one appeared. REA findings cannot be rechecked by `verify`, so repeat the playbook task.
+- `diff`: score change, fixed, new, changed and still-open findings, with caveats (coverage or scoring differences, identical target). `old` and `new` can be scan JSON files or targets.
+- `baseline`: accept a known risk. A reason is required. Ask the user for it, never invent one. Suggest an expiry date. Accepted findings stay in the report under "Accepted risks" and leave the score. Expired entries count again. Accepting a risk never counts as fixing it. `--baseline <file>` also works on `scan` and `report`.
 
 ## Deep analysis with REA
 

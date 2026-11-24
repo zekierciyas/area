@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from typing import List, Optional
 
@@ -22,6 +23,7 @@ def _build_parser() -> argparse.ArgumentParser:
         s = sub.add_parser(name, help=help_)
         s.add_argument("target")
         s.add_argument("-o", "--output", help="write scan JSON here (default: stdout)")
+        s.add_argument("--baseline", help="baseline file of accepted risks to apply")
         s.add_argument(
             "--authorized",
             action="store_true",
@@ -32,6 +34,40 @@ def _build_parser() -> argparse.ArgumentParser:
     d.add_argument("target")
 
     sub.add_parser("status", help="print analysis mode (rea or builtin)")
+
+    fx = sub.add_parser("fix", help="fix steps for one finding, or the list of findings")
+    fx.add_argument("scan_json")
+    fx.add_argument("finding_id", nargs="?")
+
+    vf = sub.add_parser("verify", help="check that fixed findings are gone in a new build")
+    vf.add_argument("old_scan", help="scan JSON from before the fix")
+    vf.add_argument("new", help="new target to scan, or a new scan JSON")
+    vf.add_argument("--ids", help="comma-separated finding ids to verify (default: all)")
+    vf.add_argument("-o", "--output", help="write the new scan JSON here")
+    vf.add_argument("--authorized", action="store_true",
+                    help="confirm you own the target or have written test permission")
+
+    df = sub.add_parser("diff", help="compare two scans or targets")
+    df.add_argument("old")
+    df.add_argument("new")
+    df.add_argument("--json", action="store_true", help="print JSON instead of Markdown")
+    df.add_argument("--fail-on-regression", action="store_true",
+                    help="exit 1 if the score dropped or a serious finding appeared")
+    df.add_argument("--authorized", action="store_true",
+                    help="confirm you own the targets or have written test permission")
+
+    bl = sub.add_parser("baseline", help="accept known risks so they leave the score")
+    bsub = bl.add_subparsers(dest="baseline_cmd", required=True)
+    bc = bsub.add_parser("create", help="add findings from a scan to a baseline file")
+    bc.add_argument("scan_json")
+    bc.add_argument("-o", "--output", default="area-baseline.json")
+    bc.add_argument("--reason", required=True, help="why the risk is accepted (required)")
+    bc.add_argument("--ids", help="comma-separated finding ids (default: all open findings)")
+    bc.add_argument("--expires", help="YYYY-MM-DD, after which the risk counts again")
+    ba = bsub.add_parser("apply", help="apply a baseline to a scan")
+    ba.add_argument("scan_json")
+    ba.add_argument("baseline_json")
+    ba.add_argument("-o", "--output", help="default: overwrite the scan")
 
     pb = sub.add_parser("playbook", help="REA deep-analysis tasks for a target")
     pb.add_argument("target")
@@ -47,7 +83,87 @@ def _build_parser() -> argparse.ArgumentParser:
     r.add_argument("--audience", default="developer", choices=("developer", "executive"),
                    help="developer: full findings. executive: summary, top risks, quick wins")
     r.add_argument("-o", "--output", help="write report here (default: stdout)")
+    r.add_argument("--baseline", help="baseline file of accepted risks to apply")
     return p
+
+
+def _read_json(path: str) -> dict:
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _apply_baseline(scan: dict, path: str) -> dict:
+    from .baseline import apply_baseline
+
+    merged, notes = apply_baseline(scan, _read_json(path))
+    for n in notes:
+        print("baseline: " + n, file=sys.stderr)
+    return merged
+
+
+def _scan_or_load(arg: str, authorized: bool) -> dict:
+    """A scan JSON file is loaded. Anything else is scanned as a target."""
+    if arg.lower().endswith(".json") and os.path.isfile(arg):
+        data = _read_json(arg)
+        if not isinstance(data, dict) or "findings" not in data or "score" not in data:
+            raise ValueError("%s is not an area scan result" % arg)
+        return data
+    return run_scan(arg, authorized=authorized).to_dict()
+
+
+def _lifecycle(args: argparse.Namespace) -> int:
+    from . import lifecycle
+    from .baseline import create_baseline
+    from .compare import compare, render_diff
+
+    try:
+        if args.cmd == "fix":
+            scan = _read_json(args.scan_json)
+            print(lifecycle.fix_text(scan, args.finding_id) if args.finding_id
+                  else lifecycle.list_fixes(scan))
+            return 0
+        if args.cmd == "baseline":
+            scan = _read_json(args.scan_json)
+            if args.baseline_cmd == "apply":
+                merged = _apply_baseline(scan, args.baseline_json)
+                out = args.output or args.scan_json
+                with open(out, "w", encoding="utf-8") as f:
+                    f.write(json.dumps(merged, indent=2, ensure_ascii=False) + "\n")
+                print("accepted %d finding(s); wrote %s" % (len(merged.get("accepted", [])), out))
+                return 0
+            existing = _read_json(args.output) if os.path.isfile(args.output) else None
+            data = create_baseline(scan, args.reason,
+                                   args.ids.split(",") if args.ids else None, args.expires,
+                                   existing=existing)
+            with open(args.output, "w", encoding="utf-8") as f:
+                f.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+            print("baseline has %d entr%s; wrote %s" % (
+                len(data["entries"]), "y" if len(data["entries"]) == 1 else "ies", args.output))
+            return 0
+        if args.cmd == "diff":
+            old = _scan_or_load(args.old, args.authorized)
+            new = _scan_or_load(args.new, args.authorized)
+            d = compare(old, new)
+            print(json.dumps(d, indent=2, ensure_ascii=False) if args.json
+                  else render_diff(d, args.old, args.new))
+            return 1 if args.fail_on_regression and d["regression"] else 0
+        old = _read_json(args.old_scan)
+        new = _scan_or_load(args.new, args.authorized)
+        if args.output:
+            with open(args.output, "w", encoding="utf-8") as f:
+                f.write(json.dumps(new, indent=2, ensure_ascii=False) + "\n")
+        v = lifecycle.verify(old, new, args.ids.split(",") if args.ids else None)
+        print(lifecycle.render_verify(v))
+        return 0 if v["ok"] else 1
+    except AuthorizationError as e:
+        print("error: " + str(e), file=sys.stderr)
+        return 2
+    except UnreadableTarget as e:
+        print("error: cannot read target: " + str(e), file=sys.stderr)
+        return 2
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 2
 
 
 def _import(args: argparse.Namespace) -> int:
@@ -84,10 +200,13 @@ def _report(args: argparse.Namespace) -> int:
     try:
         with open(args.scan_json, encoding="utf-8") as f:
             raw = f.read()
+        scan = json.loads(raw)
+        if args.baseline:
+            scan = _apply_baseline(scan, args.baseline)
         if fmt == "json":
-            data: object = raw
+            data: object = json.dumps(scan, indent=2, ensure_ascii=False) + "\n"
         else:
-            data = RENDERERS[fmt](json.loads(raw), args.audience)
+            data = RENDERERS[fmt](scan, args.audience)
     except (OSError, ValueError, KeyError, TypeError) as e:
         print("error: cannot render %s: %s" % (args.scan_json, e), file=sys.stderr)
         return 2
@@ -119,6 +238,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.cmd == "import":
         return _import(args)
+    if args.cmd in ("fix", "verify", "diff", "baseline"):
+        return _lifecycle(args)
 
     if args.cmd == "report":
         return _report(args)
@@ -135,7 +256,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("error: target not found: " + str(e), file=sys.stderr)
         return 2
 
-    text = json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
+    scan = result.to_dict()
+    if args.baseline:
+        try:
+            scan = _apply_baseline(scan, args.baseline)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print("error: cannot apply baseline: %s" % e, file=sys.stderr)
+            return 2
+    text = json.dumps(scan, indent=2, ensure_ascii=False)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(text + "\n")

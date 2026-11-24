@@ -152,6 +152,8 @@ class ScanResult:
     findings: List[Finding] = field(default_factory=list)
     # Findings that a deeper analysis showed to be false positives: {id, file, reason}.
     refuted: List[Dict[str, str]] = field(default_factory=list)
+    # Findings the team accepted through a baseline. They stay visible but leave the score.
+    accepted: List[Dict[str, str]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         from . import SCHEMA_VERSION
@@ -163,10 +165,11 @@ class ScanResult:
             "score": score(self),
             "findings": [f.to_dict() for f in self.findings],
             **({"refuted": self.refuted} if self.refuted else {}),
+            **({"accepted": self.accepted} if self.accepted else {}),
         }
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "ScanResult":
         return cls(provenance=Provenance.from_dict(d["provenance"]),
                    findings=[Finding.from_dict(f) for f in d["findings"]],
-                   refuted=list(d.get("refuted", [])))
+                   refuted=list(d.get("refuted", [])), accepted=list(d.get("accepted", [])))

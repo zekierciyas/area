@@ -124,6 +124,15 @@ def build_blocks(scan: Dict[str, Any], audience: str = "developer") -> List[Bloc
                 B.append(("h3", CAT_TITLES.get(key, key)))
                 B.extend(("finding", f) for f in group)
 
+    accepted = scan.get("accepted") or []
+    if accepted:
+        B.append(("h2", "Accepted risks"))
+        B.append(("p", "These findings were accepted through a baseline. They are not part of "
+                       "the score. Review them before the expiry date."))
+        B.append(("table", ["Id", "Severity", "Title", "Reason", "Expires"],
+                  [[a["id"], a["severity"], a["title"], a["reason"], a.get("expires") or "never"]
+                   for a in accepted]))
+
     B.append(("h2", "Scope and limitations"))
     items = ["Checks run: %s." % (", ".join(prov["enabled_checks"]) or "none")]
     missing = [CAT_TITLES.get(k, k) for k, c in sc["categories"].items()
@@ -145,6 +154,8 @@ def build_blocks(scan: Dict[str, Any], audience: str = "developer") -> List[Bloc
     if refuted:
         items.append("False positives removed after REA verification: %s." % ", ".join(
             "%s (%s)" % (r["id"], r["reason"]) for r in refuted))
+    if accepted:
+        items.append("%d accepted risk(s) are excluded from the score." % len(accepted))
     items.append("String and name heuristics can miss protections that are packed or encrypted, "
                  "and can flag placeholders. Confidence is shown per finding.")
     items.append("Secret values are masked in this report.")
