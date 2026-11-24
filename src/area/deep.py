@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, List, Optional
 from .detect import detect_kind
 from .jadx_checks import analyze_sources
 from .models import TargetKind
+from . import osv as osv_mod
 from .pom import find_pom, parse_pom, pom_findings
 from .rea_bridge import find_tool, rea_command, tool_env
 from .setup import run_streamed
@@ -125,7 +126,7 @@ def plan(kind: TargetKind, pom: bool = False) -> List[str]:
     return steps
 
 
-def run_deep(target: str, out_dir: str, out: Out = print) -> Dict[str, Any]:
+def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False) -> Dict[str, Any]:
     kind = detect_kind(target)
     rea = rea_command()
     if not rea:
@@ -137,6 +138,7 @@ def run_deep(target: str, out_dir: str, out: Out = print) -> Dict[str, Any]:
                                                          len(steps), out_dir))
     findings: List[Dict[str, Any]] = []
     verdicts: List[Dict[str, Any]] = []
+    coverage: List[str] = []
     log: List[Dict[str, Any]] = []
     t0 = time.time()
 
@@ -184,10 +186,34 @@ def run_deep(target: str, out_dir: str, out: Out = print) -> Dict[str, Any]:
                 done(name, st, False, "cannot read the POM: %s" % e)
                 continue
             found = pom_findings(deps, os.path.basename(pom or ""))
-            findings += found
             loose = [x for x in found if x["id"] == "REA-DEP-001"]
-            done(name, st, True, "%d dependencies, %d with unpinned versions" % (
-                len(deps), len(loose[0]["evidence"]["snippet"].splitlines()) if loose else 0))
+            note = "%d dependencies, %d with unpinned versions" % (
+                len(deps), len(loose[0]["evidence"]["snippet"].splitlines()) if loose else 0)
+            ok = True
+            if osv and deps:
+                try:
+                    vulnerable = osv_mod.query(deps, out)
+                    with open(os.path.join(out_dir, "osv-vulnerabilities.json"), "w",
+                              encoding="utf-8") as vf_:
+                        json.dump(vulnerable, vf_, indent=2, sort_keys=True)
+                    vf = osv_mod.vuln_findings(vulnerable)
+                    found += vf
+                    for inv in found:
+                        if inv["id"] == "REA-SDK-001":
+                            inv["inconclusive"] = False
+                            inv["title"] = inv["title"].replace("versions not judged",
+                                                                "checked against OSV")
+                            inv["evidence"]["limitations"] = (
+                                "Versions were checked against OSV (osv.dev) today. A clean result "
+                                "means no published vulnerability for that exact version.")
+                    coverage.append("third_party")
+                    note += "; OSV: %d vulnerable dependenc%s" % (
+                        len(vulnerable), "y" if len(vulnerable) == 1 else "ies")
+                except osv_mod.OsvError as e:
+                    ok = False
+                    note += "; OSV check failed (%s)" % e
+            findings += found
+            done(name, st, ok, note)
         elif name == "decompile":
             st = step(i, "JADX decompile (REA's Android provider), then code checks")
             jadx = find_tool("jadx")
@@ -215,7 +241,7 @@ def run_deep(target: str, out_dir: str, out: Out = print) -> Dict[str, Any]:
         out("note: no %s.pom next to the target, so declared dependencies were not listed"
             % os.path.splitext(os.path.basename(target))[0])
 
-    payload = {"findings": findings, "verdicts": verdicts, "coverage": [],
+    payload = {"findings": findings, "verdicts": verdicts, "coverage": sorted(set(coverage)),
                "steps": log, "target_kind": kind.value}
     path = os.path.join(out_dir, "rea-findings.json")
     with open(path, "w", encoding="utf-8") as f:

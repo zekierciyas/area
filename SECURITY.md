@@ -11,7 +11,10 @@ Reports describe weaknesses and fixes. They do not contain exploitation steps.
 ## What area does with a target
 
 - It reads the target and never runs it.
-- It makes no network requests.
+- Scans, reports, fixes and diffs make no network requests. Only two commands do, and only when you
+  run them: `setup` downloads Node.js, JADX and REA from nodejs.org, github.com and npm, and
+  `deep --osv` sends public Maven coordinates (group:artifact:version) to api.osv.dev to look up known
+  vulnerabilities. Nothing about the target, its name or its owner is sent.
 - It writes only the files you ask for: scan JSON, reports and evidence bundles.
 - Archives and manifests are treated as untrusted input: entity declarations are rejected, entry
   sizes are capped, and damaged files are rejected instead of guessed at.

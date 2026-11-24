@@ -87,6 +87,7 @@ A built-in scan alone is not a comprehensive audit: scans print a note and repor
 python3 -m area status <target>     # what REA needs on this machine
 python3 -m area setup               # installs Node.js, JADX and REA into ~/.area-tools, with live progress
 python3 -m area deep <target> --authorized -o out/deep-x    # runs REA and JADX checks, writes rea-findings.json
+python3 -m area deep <target> --authorized --osv -o out/deep-x   # also checks dependency versions in OSV
 ```
 
 `setup` changes nothing outside `~/.area-tools` (set `AREA_TOOLS` to move it). Android targets also

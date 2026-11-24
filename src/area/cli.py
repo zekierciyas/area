@@ -78,6 +78,9 @@ def _build_parser() -> argparse.ArgumentParser:
     dp.add_argument("-o", "--out-dir", help="results folder (default: out/deep-<target name>)")
     dp.add_argument("--authorized", action="store_true",
                     help="confirm you own the target or have written test permission")
+    dp.add_argument("--osv", action="store_true",
+                    help="check declared dependencies against osv.dev. Sends only public Maven "
+                         "coordinates (group:artifact:version) to api.osv.dev")
 
     ev = sub.add_parser("evidence", help="evidence bundle: create or verify")
     esub = ev.add_subparsers(dest="evidence_cmd", required=True)
@@ -121,7 +124,8 @@ def _deep(args: argparse.Namespace) -> int:
     out_dir = args.out_dir or os.path.join(
         "out", "deep-" + os.path.basename(os.path.normpath(args.target)))
     try:
-        payload = run_deep(args.target, out_dir, lambda line: print(line, flush=True))
+        payload = run_deep(args.target, out_dir, lambda line: print(line, flush=True),
+                           osv=args.osv)
     except DeepError as e:
         print("error: %s" % e, file=sys.stderr)
         return 2
