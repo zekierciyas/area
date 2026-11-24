@@ -31,7 +31,7 @@ Remember the answers for the session. Do not ask again.
 | `/area diff <old> <new>` | Score and finding changes between two builds |
 | `/area baseline` | Record accepted risks so later reports separate them |
 
-The CLI has `scan`, `quick`, `detect`, `status`, `playbook`, `import`, `report`, `fix`, `verify`, `diff` and `baseline`. `report` writes Markdown, HTML, PDF, DOCX or JSON.
+The CLI has `scan`, `quick`, `detect`, `status`, `playbook`, `import`, `report`, `fix`, `verify`, `diff`, `baseline`, `evidence` and `audit-masking`. `report` writes Markdown, HTML, PDF, DOCX or JSON.
 
 Pick the report format and audience from the user's first-command answers: `report <scan.json> -f md|html|pdf|docx|json --audience developer|executive -o <file>`. PDF and DOCX are binary and need `-o`. HTML is self-contained, supports dark mode and prints well. The PDF is a plain layout; offer HTML if the user wants visuals. Executive reports leave out evidence and code. Reports are English. If the user wants another language, translate the Markdown report and keep ids, paths and code unchanged.
 
@@ -68,6 +68,12 @@ python3 -m area baseline apply <scan.json> <baseline.json> [-o out.json]
 - `verify`: after the user rebuilds, rescan and check each old finding. Exit code 0 means all checked findings are closed. 1 means findings remain or a new high or critical one appeared. REA findings cannot be rechecked by `verify`, so repeat the playbook task.
 - `diff`: score change, fixed, new, changed and still-open findings, with caveats (coverage or scoring differences, identical target). `old` and `new` can be scan JSON files or targets.
 - `baseline`: accept a known risk. A reason is required. Ask the user for it, never invent one. Suggest an expiry date. Accepted findings stay in the report under "Accepted risks" and leave the score. Expired entries count again. Accepting a risk never counts as fixing it. `--baseline <file>` also works on `scan` and `report`.
+
+## Standards, evidence and masking
+
+- Every report has a "MASVS coverage" table (OWASP MASVS v2). "No findings" is not a pass, because the checks are heuristics. Auth and Privacy controls are not checked. Say so if the user asks about full MASVS compliance.
+- `python3 -m area evidence create <scan.json> -o <bundle.zip>` writes a zip with the scan, the Markdown report, one masked evidence file per finding and a SHA-256 manifest. `evidence verify <bundle.zip>` detects edited, missing or extra files. The manifest is not a signature: tell the user to record the printed manifest hash separately (ticket, commit message).
+- `python3 -m area audit-masking <files or dirs>` looks for unmasked secrets (also inside zips). Exit 1 means a leak. `report` and `evidence create` run it automatically and refuse to write the output. Secrets without a known shape (plain passwords) cannot be found, so do not paste raw target data into notes.
 
 ## Deep analysis with REA
 

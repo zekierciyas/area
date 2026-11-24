@@ -69,6 +69,17 @@ def _build_parser() -> argparse.ArgumentParser:
     ba.add_argument("baseline_json")
     ba.add_argument("-o", "--output", help="default: overwrite the scan")
 
+    ev = sub.add_parser("evidence", help="evidence bundle: create or verify")
+    esub = ev.add_subparsers(dest="evidence_cmd", required=True)
+    ec = esub.add_parser("create", help="write a hash-manifested bundle for a scan")
+    ec.add_argument("scan_json")
+    ec.add_argument("-o", "--output", required=True, help="bundle .zip to write")
+    evf = esub.add_parser("verify", help="check a bundle against its manifest")
+    evf.add_argument("bundle")
+
+    am = sub.add_parser("audit-masking", help="find unmasked secrets in reports, scans, bundles")
+    am.add_argument("paths", nargs="+")
+
     pb = sub.add_parser("playbook", help="REA deep-analysis tasks for a target")
     pb.add_argument("target")
 
@@ -166,6 +177,49 @@ def _lifecycle(args: argparse.Namespace) -> int:
         return 2
 
 
+def _evidence(args: argparse.Namespace) -> int:
+    from .audit import MaskingError
+    from .evidence import create_bundle, verify_bundle
+
+    try:
+        if args.evidence_cmd == "create":
+            data, mhash = create_bundle(_read_json(args.scan_json))
+            with open(args.output, "wb") as f:
+                f.write(data)
+            print("wrote " + args.output)
+            print("manifest sha256: " + mhash)
+            print("Record this hash somewhere separate to detect replacement of the bundle.")
+            return 0
+        with open(args.bundle, "rb") as f:
+            problems, mhash = verify_bundle(f.read())
+    except MaskingError as e:
+        print("error: bundle not written, %s" % e, file=sys.stderr)
+        return 2
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 2
+    if mhash:
+        print("manifest sha256: " + mhash)
+    for p in problems:
+        print("problem: " + p)
+    print("bundle is consistent" if not problems else "bundle FAILED verification")
+    return 0 if not problems else 1
+
+
+def _audit(args: argparse.Namespace) -> int:
+    from .audit import audit_paths
+
+    try:
+        leaks = audit_paths(args.paths)
+    except OSError as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 2
+    for leak in leaks:
+        print("leak: %s" % leak)
+    print("no unmasked secrets found" if not leaks else "%d unmasked secret(s) found" % len(leaks))
+    return 0 if not leaks else 1
+
+
 def _import(args: argparse.Namespace) -> int:
     from .rea_import import import_rea
 
@@ -210,6 +264,13 @@ def _report(args: argparse.Namespace) -> int:
     except (OSError, ValueError, KeyError, TypeError) as e:
         print("error: cannot render %s: %s" % (args.scan_json, e), file=sys.stderr)
         return 2
+    from .audit import MaskingError, assert_clean
+
+    try:
+        assert_clean("report", data if isinstance(data, bytes) else str(data).encode("utf-8"))
+    except MaskingError as e:
+        print("error: report not written, %s" % e, file=sys.stderr)
+        return 2
     if args.output:
         mode = "wb" if isinstance(data, bytes) else "w"
         with open(args.output, mode, **({} if mode == "wb" else {"encoding": "utf-8"})) as f:
@@ -240,6 +301,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _import(args)
     if args.cmd in ("fix", "verify", "diff", "baseline"):
         return _lifecycle(args)
+    if args.cmd == "evidence":
+        return _evidence(args)
+    if args.cmd == "audit-masking":
+        return _audit(args)
 
     if args.cmd == "report":
         return _report(args)

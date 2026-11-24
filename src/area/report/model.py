@@ -19,6 +19,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Tuple
 
+from ..compliance import controls_for, matrix, uncovered_groups
+
 Block = Tuple[Any, ...]
 
 SEV_ORDER = ["critical", "high", "medium", "low", "info"]
@@ -45,8 +47,9 @@ def finding_blocks(f: Dict[str, Any]) -> List[Block]:
     ev = f["evidence"]
     meta = ["Severity: **%s**" % f["severity"], "Attacker effort: %s" % f["attacker_effort"],
             "Fix effort: %s" % f["effort"], "Confidence: %d%%" % int(f["confidence"] * 100)]
-    if f.get("masvs"):
-        meta.append("MASVS: %s" % f["masvs"])
+    controls = controls_for(f)
+    if controls:
+        meta.append("MASVS: %s" % ", ".join(controls))
     out: List[Block] = [("h4", "%s `%s`" % (f["title"], f["id"])), ("p", " | ".join(meta)),
                         ("p", "**Evidence** (`%s`):" % ev["file"]), ("code", ev["snippet"])]
     if ev.get("limitations"):
@@ -132,6 +135,14 @@ def build_blocks(scan: Dict[str, Any], audience: str = "developer") -> List[Bloc
         B.append(("table", ["Id", "Severity", "Title", "Reason", "Expires"],
                   [[a["id"], a["severity"], a["title"], a["reason"], a.get("expires") or "never"]
                    for a in accepted]))
+
+    rows = matrix(scan)
+    B.append(("h2", "MASVS coverage"))
+    B.append(("p", "OWASP MASVS v2 controls that area checks. \"No findings\" is not a pass: "
+                   "the checks are heuristics. Groups area does not check: %s."
+              % ", ".join(uncovered_groups())))
+    B.append(("table", ["Control", "Status", "Findings"],
+              [[r["control"], r["status"], ", ".join(r["findings"]) or "-"] for r in rows]))
 
     B.append(("h2", "Scope and limitations"))
     items = ["Checks run: %s." % (", ".join(prov["enabled_checks"]) or "none")]

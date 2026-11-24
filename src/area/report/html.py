@@ -4,6 +4,7 @@ from __future__ import annotations
 from html import escape
 from typing import Any, Dict, List
 
+from ..compliance import controls_for
 from .model import build_blocks, inline_runs
 
 CSS = """
@@ -61,8 +62,9 @@ def _finding(f: Dict[str, Any]) -> str:
     ev = f["evidence"]
     facts = ["Attacker effort: %s" % f["attacker_effort"], "Fix effort: %s" % f["effort"],
              "Confidence: %d%%" % int(f["confidence"] * 100)]
-    if f.get("masvs"):
-        facts.append("MASVS: %s" % f["masvs"])
+    controls = controls_for(f)
+    if controls:
+        facts.append("MASVS: %s" % ", ".join(controls))
     sev = f["severity"] if f["severity"] in ("critical", "high", "medium", "low", "info") else "info"
     parts = [
         '<div class="card %s">' % sev,

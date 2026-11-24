@@ -76,6 +76,9 @@ src/area/
   scoring.py        score, caps, coverage
   axml.py asar.py macho.py pe.py     format readers
   checks/           android.py ios.py js.py dotnet.py common.py
+  compliance.py     MASVS v2 controls, rule mapping, coverage matrix
+  evidence.py       hash-manifested evidence bundles
+  audit.py          masking audit and output guard
   compare.py        scan diff
   lifecycle.py      fix guidance and fix verification
   baseline.py       accepted risks
@@ -96,7 +99,7 @@ tests/
 5. REA bridge: playbook, findings import, verdicts, hybrid mode. Done.
 6. Report formats (Markdown, HTML, PDF, DOCX), audience switch, JSON schemas. Done.
 7. `fix`, `verify`, `diff`, `baseline`. Done.
-8. MASVS/MASTG mapping table, evidence bundle, masking audit.
+8. MASVS mapping and coverage matrix, evidence bundle, masking audit. Done. MASTG test ids are not mapped because they cannot be verified offline.
 9. Broader tests with real samples, documentation.
 
 ## Acceptance criteria
