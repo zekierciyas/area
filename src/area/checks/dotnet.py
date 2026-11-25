@@ -77,7 +77,7 @@ def names_check(path: str) -> List[Finding]:
     return out
 
 
-@check("dotnet_resilience", DOTNET, [Category.ANTI_DEBUG, Category.ANTI_TAMPER])
+@check("dotnet_resilience", DOTNET, [Category.ANTI_DEBUG, Category.ANTI_TAMPER], quick=False)
 def resilience_check(path: str) -> List[Finding]:
     img = _image(path)
     out: List[Finding] = []

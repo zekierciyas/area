@@ -98,36 +98,80 @@ class FormatTests(unittest.TestCase):
         start = int(re.search(rb"startxref\n(\d+)\n", pdf).group(1))
         self.assertTrue(pdf[start:].startswith(b"xref"))
         count = int(re.search(rb"/Count (\d+)", pdf).group(1))
-        n_objs = 5 + 2 * count
+        n_objs = 6 + 2 * count  # catalog, pages, four fonts, then a page and a stream per page
         xref_entries = pdf[start:].split(b"\n")[3:3 + n_objs]
         for i, line in enumerate(xref_entries, 1):
             off = int(line[:10])
             self.assertTrue(pdf[off:].startswith(b"%d 0 obj" % i), i)
-        self.assertIn(b"(Reverse-Engineering Resistance Report)", pdf)
-        self.assertIn(b"AREA-MANIFEST-001", pdf)
-        self.assertIn(b"Page 1 of %d" % count, pdf)
+        for needle in (b"(AREA)", b"(ANTI-REVERSE-ENGINEERING AUDITOR)", b"(Reverse-Engineering Resistance Report)",
+                       b"(Summary)", b"(AREA-MANIFEST-001)", b"(MASVS coverage)",
+                       b"(Page 2 of %d)" % count, b"(CONFIDENTIAL: contains vulnerability details)"):
+            self.assertIn(needle, pdf)
+        self.assertNotIn(b"(Page 1 of", pdf)  # the cover has no footer
         # parentheses and backslashes are escaped inside the string literals
         self.assertIn(b"\\(parens\\)", pdf)
         self.assertEqual(pdf, render_pdf(self.hostile))
 
+    def test_pdf_themes_and_audiences(self):
+        dark, light = render_pdf(self.scan), render_pdf(self.scan, "developer", "print")
+        self.assertNotEqual(dark, light)
+        navy_page = b"0.043 0.075 0.133 rg 0.00 0.00 595.28 841.89 re f"
+        self.assertIn(navy_page, dark)  # the navy page background is only on the dark cover
+        self.assertNotIn(navy_page, light)
+        ex = render_pdf(self.scan, "executive")
+        self.assertNotIn(b"(Findings)", ex)
+        self.assertIn(b"(Top risks)", ex)
+        self.assertIn(b"(Findings)", dark)
+        self.assertLess(len(ex), len(dark))
+        with self.assertRaises(ValueError):
+            render_pdf(self.scan, "nobody")
+        with self.assertRaises(ValueError):
+            render_pdf(self.scan, "developer", "neon")
+
+    def test_pdf_cover_shows_both_scores(self):
+        pdf = render_pdf(self.scan)
+        s = self.scan["score"]
+        self.assertIn(("(%d)" % s["overall"]).encode(), pdf)
+        self.assertIn(("(grade %s)" % s["grade"]).encode(), pdf)
+        self.assertIn(b"(N/A)", pdf)  # no dependency check ran
+        self.assertIn(b"(RE RESISTANCE)", pdf)
+        self.assertIn(b"(DEPENDENCY RISK)", pdf)
+        self.assertIn(b"(FINDINGS)", pdf)
+
+    def test_pdf_text_metrics(self):
+        from area.report.pdf import text_width, wrap
+        self.assertAlmostEqual(text_width("AREA", "F2", 10), 28.33, places=2)
+        self.assertAlmostEqual(text_width("AREA", "F2", 10, 2.0), 36.33, places=2)
+        self.assertAlmostEqual(text_width("abc", "F3", 10), 18.0)  # Courier is 0.6 em wide
+        lines = wrap("the quick brown fox jumps over the lazy dog", "F1", 10, 90)
+        self.assertGreater(len(lines), 2)
+        self.assertTrue(all(text_width(l, "F1", 10) <= 90 for l in lines))
+        self.assertEqual(" ".join(lines), "the quick brown fox jumps over the lazy dog")
+        long = wrap("x" * 200, "F1", 10, 90)
+        self.assertTrue(all(text_width(l, "F1", 10) <= 90 for l in long))
+        self.assertEqual("".join(long), "x" * 200)
+        self.assertEqual(wrap("a\nb", "F1", 10, 90), ["a", "b"])
+
     def test_pdf_paginates(self):
         scan = copy.deepcopy(self.scan)
         base = scan["findings"][0]
-        for i in range(60):
+        for i in range(40):
             f = copy.deepcopy(base)
             f["id"] = "AREA-BULK-%03d" % i
             f["evidence"]["snippet"] = "line\n" * 12
             scan["findings"].append(f)
         pdf = render_pdf(scan)
         count = int(re.search(rb"/Count (\d+)", pdf).group(1))
-        self.assertGreater(count, 5)
-        self.assertIn(b"Page %d of %d" % (count, count), pdf)
-        # no text line may start below the bottom margin or above the top
-        positions = re.findall(rb"Tf ([\d.]+) ([\d.]+) Td", pdf)
+        self.assertGreater(count, 8)
+        self.assertIn(b"(Page %d of %d)" % (count, count), pdf)
+        # no text line may start below the bottom margin or above the top of the page
+        positions = re.findall(rb"Tc (-?[\d.]+) (-?[\d.]+) Td", pdf)
         self.assertGreater(len(positions), 100)
         for x, y in positions:
             self.assertGreaterEqual(float(y), 20.0)
             self.assertLessEqual(float(y), 842.0)
+            self.assertGreaterEqual(float(x), 0.0)
+            self.assertLessEqual(float(x), 595.0)
 
 
 class CliFormatTests(unittest.TestCase):

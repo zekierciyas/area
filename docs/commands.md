@@ -1,0 +1,381 @@
+# Commands
+
+Generated from the command registry by `scripts/render_docs.py`. Do not edit by hand.
+
+Every command has `--help`. `area explain <command>` prints the same text as this page.
+
+Output goes to the screen. Progress goes to stderr, so JSON on stdout stays clean. Exit codes: 0 success, 1 a finding or check failed (`ci`, `verify`, `diff`), 2 bad input or an error.
+
+## Scan a target
+
+### area scan
+
+Scan an app, library or package and score it.
+
+```
+area scan <target> [--level quick|standard|deep] [-o scan.json] [--osv] [--authorized]
+```
+
+Detects the target type (APK, AAB, AAR, IPA, dylib, Electron, JS, .NET) and runs the checks.
+Without --level, a terminal asks which level you want. In scripts the default is standard.
+Writes the result as JSON (to -o, or to stdout) and prints a short summary on screen.
+You must own the target or have written permission. A terminal asks you to confirm; scripts pass --authorized.
+
+| Mode | What it does |
+|---|---|
+| `quick` | seconds. Manifest or plist, secrets, obfuscation level. Needs nothing. |
+| `standard` | seconds. Every built-in check. Needs nothing. The default. |
+| `deep` | minutes. Standard plus REA and JADX code checks. Needs `area setup`. |
+| `--osv` | adds a dependency vulnerability lookup to deep. Sends public Maven coordinates to osv.dev. |
+
+Examples:
+
+```bash
+area scan app.apk
+area scan app.apk --level deep -o out/app.json
+area scan lib.aar --level deep --osv
+```
+
+### area ci
+
+Scan in a pipeline: fail on a severity, write SARIF.
+
+```
+area ci <target> --fail-on critical|high|medium|low [--sarif out.sarif] [--level standard|deep]
+```
+
+Runs a scan without questions. Exits 1 if a finding at or above the threshold exists (accepted risks and inconclusive findings do not count).
+The SARIF file shows up in GitHub code scanning.
+
+Examples:
+
+```bash
+area ci app.apk --fail-on high --sarif area.sarif --authorized
+```
+
+## Read the results
+
+### area report
+
+Turn a scan into a report (Markdown, HTML, PDF, DOCX, JSON, SARIF).
+
+```
+area report <scan.json> [-f md|html|pdf|docx|json|sarif] [--audience developer|executive] [-o file]
+```
+
+developer: every finding with evidence and fix code. executive: summary, top risks, quick wins.
+PDF and DOCX are binary and need -o. The PDF has a designed cover; --print gives a light cover.
+Secrets are masked, and a report that would contain one is not written.
+
+Examples:
+
+```bash
+area report scan.json -f pdf -o report.pdf
+area report scan.json -f html --audience executive -o r.html
+```
+
+### area findings
+
+List and filter the findings of a scan.
+
+```
+area findings <scan.json> [--severity high] [--category secrets] [--masvs RESILIENCE-3] [--sort effort]
+```
+
+--severity high shows high and worse. Info and inconclusive findings are hidden unless --all.
+A quick look without opening a report.
+
+Examples:
+
+```bash
+area findings scan.json --severity medium --sort effort
+area findings scan.json --category network --json
+```
+
+### area explain
+
+Explain a rule id or a command in plain words.
+
+```
+area explain <RULE-ID | command>
+```
+
+For a rule: why it matters, how an attacker uses it, how to fix it, how area finds it, and what that can miss.
+For a command: what it does, its modes, and examples.
+
+Examples:
+
+```bash
+area explain AREA-OBF-001
+area explain scan
+```
+
+## Fix and compare
+
+### area fix
+
+Show how to fix a finding, or list findings by priority.
+
+```
+area fix <scan.json> [<finding-id>]
+```
+
+Without an id: findings by severity, quick fixes first. With an id: the evidence, the fix with code, and how to check it.
+
+Examples:
+
+```bash
+area fix scan.json
+area fix scan.json AREA-MANIFEST-001
+```
+
+### area verify
+
+After a rebuild, check that fixed findings are gone.
+
+```
+area verify <old-scan.json> <new-target> [--ids A,B] [--authorized]
+```
+
+Rescans the new build and checks each old finding. Exit 0: all checked findings are closed. Exit 1: something remains or a new high finding appeared.
+
+Examples:
+
+```bash
+area verify scan.json app-v2.apk --authorized
+```
+
+### area diff
+
+Compare two scans or builds.
+
+```
+area diff <old> <new> [--fail-on-regression] [--json]
+```
+
+Score change for both scores, fixed, new and still-open findings. Each side can be a scan JSON or a target.
+
+Examples:
+
+```bash
+area diff old.json new.json --fail-on-regression
+```
+
+### area baseline
+
+Accept known risks so they leave the score.
+
+```
+area baseline create|apply ...
+```
+
+create needs a reason and can set an expiry date. Accepted risks stay in the report. Accepting is not fixing.
+
+Examples:
+
+```bash
+area baseline create scan.json --reason "legacy module" --ids AREA-OBF-001 --expires 2027-01-31
+```
+
+## Set up
+
+### area doctor
+
+Check what works on this machine and what to fix.
+
+```
+area doctor [--json]
+```
+
+Lists Python, the area command, the Claude skill, REA, Node, JDK, JADX and the Android SDK, with the one-line fix for anything missing.
+
+Examples:
+
+```bash
+area doctor
+```
+
+### area setup
+
+Install REA, Node.js and JADX for deep scans.
+
+```
+area setup
+```
+
+Downloads into ~/.area-tools and changes nothing else. Shows each step. Needs a JDK for Android targets.
+
+Examples:
+
+```bash
+area setup
+```
+
+### area skill
+
+Link area into Claude Code as the /area skill.
+
+```
+area skill install|remove|status [--dir DIR] [--force]
+```
+
+Creates a link in ~/.claude/skills. Never touches a real folder in the way.
+
+Examples:
+
+```bash
+area skill install
+```
+
+## Advanced
+
+### area tools
+
+Rarely used commands: area tools <command>.
+
+```
+area tools deep|import|playbook|evidence|audit-masking|detect|status ...
+```
+
+The commands below also work without the `tools` word.
+
+Examples:
+
+```bash
+area tools detect app.apk
+```
+
+### area deep
+
+Run only the REA and JADX step on a target.
+
+```
+area deep <target> [--osv] [-o dir]
+```
+
+Writes rea-findings.json. `scan --level deep` runs this for you and merges the result.
+
+Examples:
+
+```bash
+area deep lib.aar --osv
+```
+
+### area import
+
+Merge REA findings and verdicts into a scan.
+
+```
+area import <scan.json> <rea-findings.json> [-o merged.json]
+```
+
+Validates every item. Rejected items are printed.
+
+Examples:
+
+```bash
+area import scan.json deep/rea-findings.json
+```
+
+### area playbook
+
+List the REA tasks for a target.
+
+```
+area playbook <target>
+```
+
+The tasks and the findings file format, for an agent or a person.
+
+Examples:
+
+```bash
+area playbook app.apk
+```
+
+### area evidence
+
+Pack or verify an evidence bundle.
+
+```
+area evidence create <scan.json> -o bundle.zip | area evidence verify bundle.zip
+```
+
+A zip with the scan, a report and masked evidence, with a SHA-256 manifest. Not a signature.
+
+Examples:
+
+```bash
+area evidence create scan.json -o bundle.zip
+```
+
+### area audit-masking
+
+Look for unmasked secrets in files.
+
+```
+area audit-masking <files or folders>
+```
+
+Exit 1 if a full secret value is found (also inside zips).
+
+Examples:
+
+```bash
+area audit-masking report.md scan.json
+```
+
+### area detect
+
+Print the detected target type.
+
+```
+area detect <target>
+```
+
+Examples:
+
+```bash
+area detect app.apk
+```
+
+### area status
+
+Show REA availability and prerequisites for a target.
+
+```
+area status [target]
+```
+
+`area doctor` shows the same and more.
+
+Examples:
+
+```bash
+area status app.apk
+```
+
+### area quick
+
+Alias of scan --level quick.
+
+```
+area quick <target>
+```
+
+Examples:
+
+```bash
+area quick app.apk
+```
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `AREA_PROGRESS=rich\|lines\|json` | How progress is shown. Default: `rich` in a terminal, `lines` otherwise. |
+| `AREA_NO_ANIM=1` | No animation, plain colored output. |
+| `NO_COLOR=1`, `AREA_COLOR=always\|never` | Turn colors off or force them on. |
+| `AREA_NO_INPUT=1` | Never ask questions, even in a terminal. |
+| `AREA_TOOLS=<dir>` | Where `area setup` installs REA, Node.js and JADX (default `~/.area-tools`). |
+| `ANDROID_HOME` | Android SDK, used by the demo build. |

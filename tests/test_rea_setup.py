@@ -140,7 +140,7 @@ class SkillFlowTests(unittest.TestCase):
         root = os.path.join(os.path.dirname(__file__), "..")
         with open(os.path.join(root, "SKILL.md"), encoding="utf-8") as f:
             skill = f.read()
-        for needle in ("Ask five questions with the AskUserQuestion tool",
+        for needle in ("Ask six questions with the AskUserQuestion tool",
                        "REA deep analysis is not a question: it is mandatory",
                        "### Standard flow", "### Showing progress", "the Monitor tool",
                        "A comprehensive audit includes the REA step",

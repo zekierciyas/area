@@ -282,7 +282,7 @@ PIN_MARKERS = [b"TrustKit", b"AFSSLPinningMode", b"pinnedCertificates", b"NSPinn
 
 
 @check("ios_resilience", IOS,
-       [Category.ANTI_DEBUG, Category.ANTI_TAMPER, Category.NETWORK, Category.STORAGE])
+       [Category.ANTI_DEBUG, Category.ANTI_TAMPER, Category.NETWORK, Category.STORAGE], quick=False)
 def resilience_check(path: str) -> List[Finding]:
     b = _bundle(path)
     m = b.macho

@@ -14,16 +14,44 @@ from .rea_bridge import INSTALL, analysis_mode, prerequisites, rea_command
 from .scan import AuthorizationError, run_scan
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="area", description="Anti-reverse-engineering auditor")
-    p.add_argument("--version", action="version", version="area " + __version__)
-    sub = p.add_subparsers(dest="cmd", required=True)
+class _Root(argparse.ArgumentParser):
+    """The root parser prints a grouped command list instead of argparse's flat one."""
 
-    for name, help_ in (("scan", "full analysis"), ("quick", "fast analysis")):
+    def format_help(self) -> str:
+        from .commands_help import ADVANCED, COMMANDS, GROUPS
+
+        lines = ["AREA - " + "Anti-Reverse-Engineering Auditor", "", "Usage: area <command> [options]", ""]
+        for key, title in GROUPS:
+            rows = [c for c in COMMANDS if c["group"] == key and (key != "advanced" or c["name"] == "tools")]
+            if not rows:
+                continue
+            lines.append(title)
+            for c in rows:
+                lines.append("  %-10s %s" % (c["name"], c["summary"]))
+            lines.append("")
+        lines += ["Also available under `area tools` (and as plain commands): " + ", ".join(ADVANCED) + ".", "",
+                  "First time? Run `area doctor`.  Modes and examples: `area explain <command>`.", ""]
+        return "\n".join(lines)
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = _Root(prog="area", description="Anti-reverse-engineering auditor")
+    p.add_argument("--version", action="version", version="area " + __version__)
+    sub = p.add_subparsers(dest="cmd", required=False)
+
+    for name, help_ in (("scan", "scan a target and score it"), ("quick", "alias of scan --level quick")):
         s = sub.add_parser(name, help=help_)
         s.add_argument("target")
-        s.add_argument("-o", "--output", help="write scan JSON here (default: stdout)")
+        s.add_argument("--level", choices=("quick", "standard", "deep"),
+                       help="how far to go. Asked when omitted in a terminal (default: standard)")
+        s.add_argument("-o", "--output", help="write scan JSON here (default: out/<name>.area.json in a "
+                                              "terminal, stdout in a pipe)")
         s.add_argument("--baseline", help="baseline file of accepted risks to apply")
+        s.add_argument("--osv", action="store_true",
+                       help="deep only: check dependencies against osv.dev (sends public Maven coordinates)")
+        s.add_argument("--deep-dir", help="deep only: folder for REA and JADX artifacts")
+        s.add_argument("--yes", "-y", action="store_true", help="no menus: use the defaults")
+        s.add_argument("--progress", choices=("rich", "lines", "json"), help="how progress is shown")
         s.add_argument(
             "--authorized",
             action="store_true",
@@ -93,6 +121,47 @@ def _build_parser() -> argparse.ArgumentParser:
     am = sub.add_parser("audit-masking", help="find unmasked secrets in reports, scans, bundles")
     am.add_argument("paths", nargs="+")
 
+    ci = sub.add_parser("ci", help="scan in a pipeline and fail on a severity")
+    ci.add_argument("target")
+    ci.add_argument("--fail-on", required=True, choices=("critical", "high", "medium", "low"),
+                    help="exit 1 if a finding at this severity or worse exists")
+    ci.add_argument("--sarif", help="also write a SARIF file here")
+    ci.add_argument("--level", default="standard", choices=("quick", "standard", "deep"))
+    ci.add_argument("-o", "--output", help="scan JSON (default: out/<name>.area.json)")
+    ci.add_argument("--baseline", help="baseline file of accepted risks to apply")
+    ci.add_argument("--osv", action="store_true", help="deep only: check dependencies against osv.dev")
+    ci.add_argument("--deep-dir", help="deep only: folder for REA and JADX artifacts")
+    ci.add_argument("--min-confidence", type=float, default=0.0,
+                    help="ignore findings below this confidence (0 to 1)")
+    ci.add_argument("--authorized", action="store_true",
+                    help="confirm you own the target or have written test permission")
+
+    ex = sub.add_parser("explain", help="explain a rule id or a command in plain words")
+    ex.add_argument("word", nargs="?", default="")
+
+    fd = sub.add_parser("findings", help="list and filter the findings of a scan")
+    fd.add_argument("scan_json")
+    fd.add_argument("--severity", choices=("critical", "high", "medium", "low", "info"),
+                    help="this severity or worse")
+    fd.add_argument("--category")
+    fd.add_argument("--masvs", help="part of a MASVS control, for example RESILIENCE-3")
+    fd.add_argument("--source", choices=("area", "rea"))
+    fd.add_argument("--sort", default="severity", choices=("severity", "effort", "confidence", "id"))
+    fd.add_argument("--limit", type=int)
+    fd.add_argument("--all", action="store_true", help="include info and inconclusive findings")
+    fd.add_argument("--json", action="store_true")
+
+    tl = sub.add_parser("tools", help="rarely used commands: area tools <command>")
+    tl.add_argument("rest", nargs=argparse.REMAINDER)
+
+    dc = sub.add_parser("doctor", help="what works on this machine and what to fix")
+    dc.add_argument("--json", action="store_true")
+
+    sk = sub.add_parser("skill", help="link the Claude Code skill (install, remove, status)")
+    sk.add_argument("action", choices=("install", "remove", "status"))
+    sk.add_argument("--dir", help="skills folder (default ~/.claude/skills)")
+    sk.add_argument("--force", action="store_true", help="replace a link that points elsewhere")
+
     pb = sub.add_parser("playbook", help="REA deep-analysis tasks for a target")
     pb.add_argument("target")
 
@@ -103,12 +172,72 @@ def _build_parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("report", help="render a report from scan JSON")
     r.add_argument("scan_json")
-    r.add_argument("-f", "--format", default="md", help="md, html, pdf, docx or json")
+    r.add_argument("-f", "--format", default="md", help="md, html, pdf, docx, json or sarif")
     r.add_argument("--audience", default="developer", choices=("developer", "executive"),
                    help="developer: full findings. executive: summary, top risks, quick wins")
     r.add_argument("-o", "--output", help="write report here (default: stdout)")
     r.add_argument("--baseline", help="baseline file of accepted risks to apply")
+    r.add_argument("--print", action="store_true", help="pdf: a light cover that uses little ink")
     return p
+
+
+def _findings(args: argparse.Namespace) -> int:
+    from . import findings, ui
+
+    try:
+        scan = _read_json(args.scan_json)
+        total = len(scan["findings"])
+        rows = findings.select(scan["findings"], args.severity, args.category, args.masvs, args.source,
+                               args.all)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print("error: cannot read %s: %s" % (args.scan_json, e), file=sys.stderr)
+        return 2
+    rows = findings.sort_findings(rows, args.sort)
+    if args.limit:
+        rows = rows[:args.limit]
+    if args.json:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return 0
+    findings.render(rows, total, ui.Term(sys.stdout))
+    return 0
+
+
+def _doctor(args: argparse.Namespace) -> int:
+    from . import doctor, ui
+
+    rows = doctor.run_checks()
+    feats = doctor.features(rows)
+    if args.json:
+        print(json.dumps({"checks": rows, "features": feats}, indent=2))
+        return 0
+    t = ui.Term(sys.stdout)
+    t.banner()
+    for r in rows:
+        mark = {"ok": t.c(t.glyph("ok"), "green"), "warn": t.c("!", "amber"),
+                "missing": t.c(t.glyph("fail"), "red")}[r["status"]]
+        t.write("%s %-14s %s" % (mark, r["name"], t.c(r["detail"], "gray")))
+        if r["fix"]:
+            t.write("    %s %s" % (t.c("fix:", "amber"), r["fix"]))
+    t.write()
+    t.write(t.c("What you can do now", "bold"))
+    for name, ok in feats.items():
+        t.write("  %s %s" % (t.c(t.glyph("ok"), "green") if ok else t.c("-", "gray"), name))
+    return 0 if all(r["status"] != "missing" for r in rows) else 1
+
+
+def _skill(args: argparse.Namespace) -> int:
+    from . import skill
+
+    try:
+        if args.action == "status":
+            st = skill.status(args.dir)
+            print("%s: %s" % (st["link"], st["state"]))
+            return 0 if st["state"] == "linked" else 1
+        print(skill.install(args.dir, args.force) if args.action == "install" else skill.remove(args.dir))
+        return 0
+    except (ValueError, OSError) as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 2
 
 
 def _deep(args: argparse.Namespace) -> int:
@@ -317,7 +446,8 @@ def _report(args: argparse.Namespace) -> int:
         if fmt == "json":
             data: object = json.dumps(scan, indent=2, ensure_ascii=False) + "\n"
         else:
-            data = RENDERERS[fmt](scan, args.audience)
+            data = (RENDERERS[fmt](scan, args.audience, "print" if args.print else "dark")
+                    if fmt == "pdf" else RENDERERS[fmt](scan, args.audience))
     except (OSError, ValueError, KeyError, TypeError) as e:
         print("error: cannot render %s: %s" % (args.scan_json, e), file=sys.stderr)
         return 2
@@ -339,7 +469,18 @@ def _report(args: argparse.Namespace) -> int:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    args = _build_parser().parse_args(argv)
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.cmd is None:
+        print(parser.format_help())
+        return 0
+    if args.cmd == "tools":
+        from .commands_help import ADVANCED
+
+        if not args.rest or args.rest[0] not in ADVANCED:
+            print("Usage: area tools <command>\nCommands: " + ", ".join(ADVANCED))
+            return 0 if not args.rest else 2
+        return main(args.rest)
 
     if args.cmd == "detect":
         print(detect_kind(args.target).value)
@@ -355,6 +496,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _import(args)
     if args.cmd in ("fix", "verify", "diff", "baseline"):
         return _lifecycle(args)
+    if args.cmd == "ci":
+        from .ci import execute as _ci
+
+        return _ci(args)
+    if args.cmd == "explain":
+        from . import explain as _explain, ui
+
+        return _explain.explain(args.word, ui.Term(sys.stdout))
+    if args.cmd == "findings":
+        return _findings(args)
+    if args.cmd == "doctor":
+        return _doctor(args)
+    if args.cmd == "skill":
+        return _skill(args)
     if args.cmd == "deep":
         return _deep(args)
     if args.cmd == "setup":
@@ -371,36 +526,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd == "report":
         return _report(args)
 
-    try:
-        result = run_scan(args.target, authorized=args.authorized, quick=args.cmd == "quick")
-    except AuthorizationError as e:
-        print("error: " + str(e), file=sys.stderr)
-        return 2
-    except UnreadableTarget as e:
-        print("error: cannot read target: " + str(e), file=sys.stderr)
-        return 2
-    except FileNotFoundError as e:
-        print("error: target not found: " + str(e), file=sys.stderr)
-        return 2
+    from .scan_cmd import execute
 
-    scan = result.to_dict()
-    print("note: built-in analysis only. REA deep analysis was not run, so this is not a "
-          "comprehensive audit. Run `area status <target>` to see what REA needs.",
-          file=sys.stderr)
-    if args.baseline:
-        try:
-            scan = _apply_baseline(scan, args.baseline)
-        except (OSError, ValueError, KeyError, TypeError) as e:
-            print("error: cannot apply baseline: %s" % e, file=sys.stderr)
-            return 2
-    text = json.dumps(scan, indent=2, ensure_ascii=False)
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(text + "\n")
-        print("wrote " + args.output)
-    else:
-        print(text)
-    return 0
+    return execute(args, args.cmd)
 
 
 if __name__ == "__main__":

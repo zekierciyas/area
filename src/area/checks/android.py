@@ -246,7 +246,7 @@ TAMPER_MARKERS = [b"GET_SIGNING_CERTIFICATES", b"GET_SIGNATURES", b"signingInfo"
                   b"IntegrityManager", b"SafetyNet", b"PlayIntegrity"]
 
 
-@check("resilience", ANDROID, [Category.ANTI_DEBUG, Category.ANTI_TAMPER])
+@check("resilience", ANDROID, [Category.ANTI_DEBUG, Category.ANTI_TAMPER], quick=False)
 def resilience_check(path: str) -> List[Finding]:
     b = _bundle(path)
     blobs = b.code_blobs()
@@ -275,7 +275,7 @@ def resilience_check(path: str) -> List[Finding]:
     return out
 
 
-@check("pinning", ANDROID, [Category.NETWORK])
+@check("pinning", ANDROID, [Category.NETWORK], quick=False)
 def pinning_check(path: str) -> List[Finding]:
     b = _bundle(path)
     blobs = b.code_blobs()

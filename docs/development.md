@@ -3,24 +3,31 @@
 ## Layout
 
 ```
-SKILL.md              the skill: commands, workflow, rules for the agent
+SKILL.md              the skill: questions, commands, progress rules for the agent
+install.py            installs the `area` launcher (animated), links the skill
 src/area/
-  cli.py              command line
-  detect.py           target type detection
-  scan.py             runs the registered checks, adds provenance
-  registry.py         @check decorator and check registry
-  models.py           Finding, Evidence, Category, weights, ScanResult
-  scoring.py          score, caps, coverage
+  cli.py              argument parsing, grouped help, command dispatch
+  commands_help.py    the command registry: help, `area explain`, docs/commands.md
+  scan_cmd.py         `scan`: ownership, level menu, progress, deep step, summary
+  ci.py               `ci`: severity gate and SARIF
+  ui.py               colors, spinner, radar animation, progress modes (rich, lines, json)
+  doctor.py skill.py  `doctor`, `skill`
+  explain.py catalog.py findings.py     `explain`, rule texts, `findings`
+  detect.py scan.py registry.py         target type, check runner, check registry
+  models.py scoring.py                  findings, categories, the two scores
   checks/             android.py ios.py js.py dotnet.py common.py
-  axml.py asar.py macho.py pe.py     format readers
+  axml.py asar.py macho.py pe.py dex.py format readers
   compliance.py       MASVS controls, rule mapping, coverage table
-  rea_bridge.py rea_import.py playbook.py     REA hybrid mode
-  compare.py lifecycle.py baseline.py         diff, fix, verify, baseline
-  evidence.py audit.py                         evidence bundles, masking audit
-  report/             model.py (neutral blocks), md.py html.py docx.py pdf.py
+  rea_bridge.py setup.py deep.py jadx_checks.py osv.py pom.py    REA, setup, deep checks
+  rea_import.py playbook.py                                      merge REA findings
+  compare.py lifecycle.py baseline.py   diff, fix, verify, baseline
+  evidence.py audit.py                  evidence bundles, masking audit
+  report/             model.py (neutral blocks), md.py html.py docx.py pdf.py sarif.py
 schemas/              JSON schemas
 tests/                unittest
-scripts/              real_world_check.py
+scripts/              render_docs.py, real_world_check.py
+demo/                 two demo apps and their answer key
+docs/                 user documentation (commands.md is generated)
 ```
 
 ## Rules of the code base
@@ -33,6 +40,15 @@ scripts/              real_world_check.py
 - Secrets are masked when a finding is created (`scan_secrets`, `mask`).
 - Output is deterministic: sorted findings, no wall-clock values except `scan_timestamp`.
 - Commits follow Conventional Commits.
+
+## Add a command
+
+1. Add its parser in `cli.py` and its handler.
+2. Add an entry to `commands_help.py` (summary, usage, details, modes, examples). `area --help`, `area explain`
+   and the docs come from it.
+3. Run `PYTHONPATH=src python3 scripts/render_docs.py`, and mention the command in `README.md` and `SKILL.md`.
+   Tests fail if the registry, the parser, the docs or the README drift apart.
+4. Long work goes through `ui.Term.step`, so every mode (rich, lines, json) shows it.
 
 ## Add a check
 

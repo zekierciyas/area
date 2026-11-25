@@ -1,132 +1,173 @@
-# area
+# AREA
 
-An anti-reverse-engineering auditor, delivered as a Claude Code skill with a Python core.
+**Anti-Reverse-Engineering Auditor.** Point it at an app, a library or a package. It looks at it the way
+an attacker would, scores how hard it is to reverse engineer, tamper with or abuse, and tells you how
+to fix each weakness.
 
-area looks at an app, library or package the way an attacker would, finds the weaknesses that make
-reverse engineering easy, scores them, and tells you how to fix each one. It uses the approach of
-[REA](https://github.com/morluto/rea) for deep analysis when REA is installed, and works with
-built-in static checks when it is not.
+It works on Android (APK, AAB, AAR), iOS (IPA, dylib), Electron, JavaScript bundles and .NET
+assemblies. It needs only Python 3.9 or newer.
 
-The core uses only the Python standard library. Python 3.9 or newer.
+> **Use it only on software you own or have written permission to test.** See [SECURITY.md](SECURITY.md).
 
-## Use only on your own software
+## Install
 
-area analyzes software. Run it only on targets you own or have written permission to test. The skill
-asks you to confirm this first, and `scan` refuses to run without `--authorized`. See
-[SECURITY.md](SECURITY.md).
+Three steps. About a minute. No network needed.
 
-## What it analyzes
-
-| Target | Checks |
-|---|---|
-| Android: `.apk`, `.aab`, `.aar` | manifest, secrets, obfuscation, debugger/root/integrity checks, pinning |
-| iOS: `.ipa`, `.dylib` | Info.plist, entitlements, Mach-O hardening, class names, jailbreak/debugger checks, pinning, secrets |
-| Electron: `.asar`, app directory, macOS `.app` | Electron settings and fuses, source exposure, secrets |
-| JavaScript: `.js`, `.mjs`, `.map`, package directory | source readability, source maps, secrets |
-| .NET: managed `.dll`, `.exe` | name obfuscation, signing, debugger checks, PDB path, secrets |
-
-Every rule is listed in [docs/rules.md](docs/rules.md). Not covered: native Windows PE files, AAB
-manifests (protobuf), 32-bit Mach-O, authentication and privacy controls.
-
-## Use as a Claude Code skill
-
-Put this directory where Claude Code loads skills, for example:
+**1. Get the code**
 
 ```bash
-ln -s "$(pwd)" ~/.claude/skills/area
+git clone https://github.com/zekierciyas/area.git
+cd area
 ```
 
-Then ask Claude to audit a target, or use the commands below. On the first command the skill asks you
-to confirm ownership and to choose the report format, language, audience and secret masking.
+**2. Install the `area` command**
+
+```bash
+python3 install.py
+```
+
+It shows its progress, writes one small launcher script to `~/.local/bin/area`, and asks if you want
+the Claude Code skill linked. Nothing else on your machine is changed. Remove it any time with
+`python3 install.py --uninstall`.
+
+**3. Check that it works**
+
+```bash
+area doctor
+```
+
+It lists what works on your machine and gives the one-line fix for anything missing. You can use area
+without installing, too: run `python3 -m area` from the cloned folder with `PYTHONPATH=src`.
+More options: [docs/install.md](docs/install.md).
+
+## Your first scan
+
+```bash
+area scan app.apk
+```
+
+It asks you to confirm that you may test the target, then which level you want, then scans and prints
+the result:
+
+```
+RE resistance  55 / 100  F     Dependency risk  not assessed
+13 finding(s): 2 critical  3 high  7 medium  1 low
+  CRITICAL AREA-MANIFEST-001  Application is debuggable
+  ...
+Saved   out/app.apk.area.json
+Next    area findings out/app.apk.area.json    area report ...    area fix ...
+```
+
+Then look at the findings, read why one matters, fix it, and write a report:
+
+```bash
+area findings out/app.apk.area.json --severity high      # what is wrong
+area explain AREA-MANIFEST-001                           # why it matters and how it is abused
+area fix out/app.apk.area.json AREA-MANIFEST-001         # how to fix it
+area report out/app.apk.area.json -f pdf -o report.pdf   # a report to share
+```
+
+## Commands
+
+Every command has `--help`, and `area explain <command>` shows its modes and examples.
+
+### Scan a target
 
 | Command | What it does |
 |---|---|
-| `/area scan <target>` | Full analysis |
-| `/area quick <target>` | Fast pass |
-| `/area report` | Build the report |
-| `/area fix <finding-id>` | Fix steps for one finding |
-| `/area verify` | Rescan after fixes and confirm findings are closed |
-| `/area diff <old> <new>` | Score and finding changes between two builds |
-| `/area baseline` | Accept known risks with a reason and an expiry date |
+| `area scan <target>` | Scans and scores a target. Asks for a level when you do not give one. |
+| `area ci <target> --fail-on high` | Scans in a pipeline. Exits 1 if a finding at that severity or worse exists. Can write SARIF. |
 
-## Use from the command line
+### Read the results
 
-Install with `pip install .` (pip 21.3 or newer) to get the `area` command, or run from the
-repository root without installing:
+| Command | What it does |
+|---|---|
+| `area report <scan.json>` | Makes a report: Markdown, HTML, PDF, DOCX, JSON or SARIF, for developers or executives. |
+| `area findings <scan.json>` | Lists and filters findings by severity, category or MASVS control. |
+| `area explain <RULE-ID or command>` | Explains a rule or a command in plain words. |
 
-```bash
-export PYTHONPATH=src
-python3 -m area scan app.apk --authorized -o scan.json   # or: area scan ...
-python3 -m area report scan.json -f html --audience developer -o report.html
-python3 -m area fix scan.json AREA-MANIFEST-001
-```
+### Fix and compare
 
-Other commands: `quick`, `detect`, `status`, `setup`, `deep`, `playbook`, `import`, `verify`, `diff`,
-`baseline`, `evidence`, `audit-masking`. Run `python3 -m area <command> --help` for options.
+| Command | What it does |
+|---|---|
+| `area fix <scan.json> [id]` | Lists findings by priority, or shows the fix for one. |
+| `area verify <old.json> <new build>` | Checks that fixed findings are gone in a new build. |
+| `area diff <old> <new>` | Compares two scans or builds. |
+| `area baseline create\|apply` | Accepts known risks, with a reason and an expiry date. |
 
-Report formats: Markdown, HTML (self-contained, dark mode), PDF, DOCX, JSON. Audiences: `developer`
-(full findings with evidence and code) and `executive` (summary, top risks, quick wins). Reports are
-in English.
+### Set up
 
-## How scoring works
+| Command | What it does |
+|---|---|
+| `area doctor` | Shows what works on this machine and what to fix. |
+| `area setup` | Installs REA, Node.js and JADX for deep scans, into `~/.area-tools` only. |
+| `area skill install` | Links area into Claude Code as the `/area` skill. |
 
-Two scores, each 0-100 with a letter grade: **RE resistance** (how hard the target is to reverse
-engineer or tamper with) and **dependency risk** (known vulnerabilities and unpinned versions in what
-it depends on). They are kept apart so an old dependency does not hide a well-protected target, and a
-strong score does not hide a vulnerable dependency. Severity penalties are scaled by confidence, caps
-for critical and high findings are harder when the finding is confirmed (confidence 80% or more), and
-a coverage figure says how much of the weight was assessed. A category a check could not rate is
-marked inconclusive and left out of the scores instead of counting as clean. Details:
-[docs/scoring.md](docs/scoring.md).
+### Advanced
 
-## Deep analysis with REA
+`area tools <command>`, or the plain command: `deep`, `import`, `playbook`, `evidence`,
+`audit-masking`, `detect`, `status`, `quick`. See [docs/commands.md](docs/commands.md).
 
-A scan is always built-in. If REA is installed, the agent can run REA tasks from
-`area playbook <target>`, then merge validated findings and verdicts with `area import`. The report
-then says "Hybrid analysis". Details: [docs/rea-hybrid.md](docs/rea-hybrid.md).
+## Scan levels
 
-A built-in scan alone is not a comprehensive audit: scans print a note and reports say so.
+`area scan` asks for a level. In scripts, pass `--level`.
 
-```bash
-python3 -m area status <target>     # what REA needs on this machine
-python3 -m area setup               # installs Node.js, JADX and REA into ~/.area-tools, with live progress
-python3 -m area deep <target> --authorized -o out/deep-x    # runs REA and JADX checks, writes rea-findings.json
-python3 -m area deep <target> --authorized --osv -o out/deep-x   # also checks dependency versions in OSV
-```
+| Level | Time | What it does | Needs |
+|---|---|---|---|
+| `quick` | seconds | Manifest or plist, secrets, obfuscation level | nothing |
+| `standard` (default) | seconds | Every built-in check | nothing |
+| `deep` | minutes | Standard, plus REA and JADX code checks | `area setup` |
+| `deep` with `--osv` | minutes | Deep, plus a dependency vulnerability lookup | network, sends public library names |
 
-`setup` changes nothing outside `~/.area-tools` (set `AREA_TOOLS` to move it). Android targets also
-need a JDK, which `setup` cannot install.
+A built-in scan alone is not a comprehensive audit. Deep reads decompiled code and verifies the
+heuristic findings. Details: [docs/rea-hybrid.md](docs/rea-hybrid.md).
 
-## Evidence and standards
+## Reports
 
-- Each report maps findings to OWASP MASVS v2 controls and shows a coverage table. "No findings" is
-  not a pass.
-- `area evidence create` packs the scan, a report and masked evidence files with a SHA-256 manifest.
-- Secrets are masked. `area audit-masking` checks files for leaks, and `report` and `evidence create`
-  refuse to write output that contains one.
+`area report` writes **Markdown**, **HTML** (single file, dark mode), **PDF** (AREA cover with the
+two scores, finding cards, MASVS table; `--print` gives a light cover), **DOCX**, **JSON** and
+**SARIF** (GitHub code scanning). Audience `developer` shows every finding with evidence and fix code,
+`executive` shows the summary, top risks and quick wins. Secrets are always masked. More:
+[docs/reports.md](docs/reports.md).
 
-## Demo apps
+## Two scores
 
-[demo/](demo/README.md) has two Android apps, one vulnerable on purpose and one hardened, built without
-Gradle, with a mock backend and a written-down answer key (72 items, [EXPECTED.md](demo/EXPECTED.md)).
-The tests build them, scan them, and compare area's result with the key item by item, so both
-improvements and regressions have to be recorded.
+- **RE resistance**: how hard the target is to reverse engineer or tamper with.
+- **Dependency risk**: known vulnerabilities and unpinned versions in what it depends on.
+
+They are kept apart so an old library does not hide a well-protected app, and a high score does not hide
+a vulnerable dependency. How they are computed: [docs/scoring.md](docs/scoring.md).
+
+## Use it from Claude Code or Codex
+
+Link the skill (`area skill install`), then use `/area` in Claude Code. The skill asks its questions as
+choices, runs the scan, and shows each step in the chat as it happens. Any agent that can run shell
+commands can use the CLI directly: see [docs/agents.md](docs/agents.md).
+
+## Safety
+
+area reads targets and never runs them. Scans, reports and fixes make no network requests. Only
+`area setup` (downloads tools) and `area scan --level deep --osv` (sends public library names to
+osv.dev) do. Details and responsible use: [SECURITY.md](SECURITY.md).
+
+## Learn more
+
+| | |
+|---|---|
+| [docs/install.md](docs/install.md) | Install options, uninstall, troubleshooting |
+| [docs/commands.md](docs/commands.md) | Every command, its modes and examples |
+| [docs/reports.md](docs/reports.md) | Report formats and audiences |
+| [docs/scoring.md](docs/scoring.md) | How the two scores work |
+| [docs/rules.md](docs/rules.md) | Every rule area can report |
+| [docs/rea-hybrid.md](docs/rea-hybrid.md) | Deep analysis with REA |
+| [docs/agents.md](docs/agents.md) | Claude Code, Codex and other agents |
+| [docs/development.md](docs/development.md) | Code layout, adding a check, tests |
+| [demo/README.md](demo/README.md) | Two demo apps with a written answer key |
 
 ## Limits
 
-- Checks are heuristics on strings, names and file structure. They miss protections that are packed
-  or encrypted, and can flag placeholders. Every finding carries a confidence value and a limitation
-  note.
-- App Store IPAs are FairPlay-encrypted. Scan an unencrypted build for full coverage.
-- Any Mach-O file is treated as iOS. macOS apps are not a target type.
-- A lone `.asar` has no Electron binary, so Electron fuses cannot be read. Scan the app directory.
-- Parsers are tested against damaged input and a few thousand real files, but not against a large
-  corpus of real mobile apps yet.
-
-## Development
-
-```bash
-PYTHONPATH=src python3 -m unittest discover -s tests
-```
-
-See [docs/development.md](docs/development.md). Commits follow Conventional Commits.
+- Checks are heuristics on strings, names and file structure. They miss protections that are packed or
+  encrypted, and can flag placeholders. Each finding carries a confidence and a limitation note.
+- App Store IPAs are encrypted, so scan an unencrypted build for full coverage.
+- Native Windows PE files, AAB manifests (protobuf), 32-bit Mach-O, authentication and privacy controls
+  are not covered.

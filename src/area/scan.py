@@ -39,7 +39,7 @@ def sha256_of(path: str) -> str:
     return h.hexdigest()
 
 
-def run_scan(path: str, authorized: bool, quick: bool = False) -> ScanResult:
+def run_scan(path: str, authorized: bool, quick: bool = False, progress=None) -> ScanResult:
     if not authorized:
         raise AuthorizationError(
             "Ownership or written test permission for the target is required. "
@@ -59,9 +59,14 @@ def run_scan(path: str, authorized: bool, quick: bool = False) -> ScanResult:
 
     findings: List[Finding] = []
     categories = set()
-    for _, fn in sorted(selected.items()):
-        findings.extend(fn(path))
+    for i, (name, fn) in enumerate(sorted(selected.items()), 1):
+        if progress:
+            progress("start", name, i, len(selected))
+        found = fn(path)
+        findings.extend(found)
         categories.update(c.value for c in getattr(fn, "categories", []))
+        if progress:
+            progress("done", name, len(found), len(selected))
 
     findings.sort(key=lambda f: (_SEV_ORDER[f.severity], f.id, f.evidence.file))
 

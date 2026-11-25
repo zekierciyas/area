@@ -54,12 +54,61 @@ class DocsTests(unittest.TestCase):
             self.assertIn(c, readme, "README.md lacks %s" % c)
 
     def test_linked_docs_exist(self):
-        for doc in ("README.md", os.path.join("docs", "development.md"),
-                    os.path.join("docs", "rea-hybrid.md")):
+        docs = ["README.md"] + [os.path.join("docs", f) for f in sorted(os.listdir(os.path.join(ROOT, "docs")))
+                                if f.endswith(".md")]
+        for doc in docs:
             for target in re.findall(r"\]\(((?!http)[^)#]+)", read(doc)):
                 base = os.path.dirname(os.path.join(ROOT, doc))
                 self.assertTrue(os.path.exists(os.path.normpath(os.path.join(base, target))),
                                 "%s links to missing %s" % (doc, target))
+
+    def test_registry_and_cli_agree(self):
+        import argparse
+
+        from area.commands_help import BY_NAME
+
+        parser = _build_parser()
+        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        self.assertEqual(sorted(sub.choices), sorted(BY_NAME))
+
+    def test_commands_doc_is_up_to_date(self):
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import render_docs
+
+        self.assertEqual(read("docs", "commands.md"), render_docs.render(),
+                         "run: PYTHONPATH=src python3 scripts/render_docs.py")
+
+    def test_readme_is_short_and_has_the_install_and_commands_sections(self):
+        readme = read("README.md")
+        self.assertLessEqual(len(readme.splitlines()), 190)
+        headings = [l for l in readme.splitlines() if l.startswith("#")]
+        wanted = ["## Install", "## Your first scan", "## Commands", "### Scan a target",
+                  "### Read the results", "### Fix and compare", "### Set up", "### Advanced",
+                  "## Scan levels", "## Reports", "## Two scores", "## Safety", "## Learn more"]
+        positions = [headings.index(w) for w in wanted]
+        self.assertEqual(positions, sorted(positions), "README sections are out of order")
+        for needle in ("git clone", "python3 install.py", "area doctor", "area scan app.apk"):
+            self.assertIn(needle, readme)
+        # install comes before the command reference
+        self.assertLess(readme.index("## Install"), readme.index("## Commands"))
+
+    def test_readme_names_every_everyday_command(self):
+        from area.commands_help import COMMANDS
+
+        readme = read("README.md")
+        for c in COMMANDS:
+            if c["group"] != "advanced":
+                self.assertIn("area " + c["name"], readme, c["name"])
+        for level in ("quick", "standard", "deep"):
+            self.assertIn("`%s`" % level, readme)
+
+    def test_install_doc_covers_the_installer_flags(self):
+        doc = read("docs", "install.md")
+        for flag in ("--yes", "--no-skill", "--skill", "--prefix", "--no-anim", "--uninstall"):
+            self.assertIn(flag, doc)
+        src = read("install.py")
+        for flag in ("--yes", "--no-skill", "--skill", "--prefix", "--no-anim", "--uninstall"):
+            self.assertIn(flag, src)
 
     def test_repo_text_is_english_ascii_friendly(self):
         # No non-Latin letters in project docs and code (the project language is English).
@@ -69,7 +118,8 @@ class DocsTests(unittest.TestCase):
                 for fn in files:
                     if fn.endswith((".md", ".py")) and "__pycache__" not in base:
                         text = read(os.path.relpath(os.path.join(base, fn), ROOT))
-                        self.assertIsNone(pat.search(text), os.path.join(base, fn))
+                        bad = [c for c in text if c.isalpha() and not c.isascii()]
+                        self.assertEqual(bad, [], os.path.join(base, fn))
 
 
 if __name__ == "__main__":

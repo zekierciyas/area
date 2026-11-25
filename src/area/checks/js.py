@@ -220,7 +220,7 @@ HTTP_URL = re.compile(
     rb"example\.)[A-Za-z0-9.-]+\.[A-Za-z]{2,}[^\s\"'<>)]*")
 
 
-@check("js_network", JS_KINDS, [Category.NETWORK])
+@check("js_network", JS_KINDS, [Category.NETWORK], quick=False)
 def network_check(path: str) -> List[Finding]:
     hosts = set()
     for _, data in _tree(path).app_code():
@@ -305,7 +305,7 @@ def electron_config_check(path: str) -> List[Finding]:
     return out
 
 
-@check("electron_fuses", [TargetKind.ELECTRON], [Category.ANTI_TAMPER, Category.ANTI_DEBUG])
+@check("electron_fuses", [TargetKind.ELECTRON], [Category.ANTI_TAMPER, Category.ANTI_DEBUG], quick=False)
 def electron_fuses_check(path: str) -> List[Finding]:
     f = _tree(path).fuses
     if f is None:
