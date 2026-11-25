@@ -38,6 +38,7 @@ JSON output is saved in the results folder. The result is `rea-findings.json`.
 | Target | Steps |
 |---|---|
 | APK | REA release-exposure audit, REA APK signature and package evidence (saved, not interpreted yet), JADX decompile and code checks |
+| APK (note) | REA's `inspect-android-package` needs the separate `jadx-headless-mcp` JAR (set `REA_JADX_MCP_JAR`). `area setup` does not install it, so that step fails with REA's own message until you do |
 | AAR, AAB | REA release-exposure audit, JADX decompile and code checks, and the declared dependencies when a `.pom` with the same name sits next to the AAR. REA's Android commands take a standalone APK, so they are skipped |
 | Electron, JavaScript | REA release-exposure audit, REA JavaScript application analysis (evidence saved, not interpreted yet) |
 | Other | REA release-exposure audit |

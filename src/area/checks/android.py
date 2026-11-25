@@ -10,6 +10,7 @@ import zipfile
 from typing import List, Optional, Tuple
 
 from ..axml import Element, parse_manifest
+from ..dex import class_descriptors, is_dex
 from ..detect import detect_kind
 from ..models import (Category, Evidence, Finding, Fix, Severity, TargetKind,
                       UnreadableTarget)
@@ -71,9 +72,17 @@ class Bundle:
             if "!" in n:  # class file inside a jar
                 names.add(n.split("!", 1)[1][:-len(".class")])
             elif DEX_RE.search(n):
-                for m in pat.finditer(blob):
-                    c = m.group(1)
-                    if not c.startswith(skip):
+                found = None
+                if is_dex(blob):
+                    try:
+                        found = [d[1:-1].encode("ascii", "replace") for d in class_descriptors(blob)
+                                 if d.startswith("L") and d.endswith(";")]
+                    except ValueError:
+                        found = None  # not a well-formed dex: fall back to the string search
+                if found is None:
+                    found = [m.group(1) for m in pat.finditer(blob)]
+                for c in found:
+                    if c and not c.startswith(skip):
                         names.add(c.decode("ascii"))
         return sorted(names)
 

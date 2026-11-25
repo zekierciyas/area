@@ -105,6 +105,13 @@ need a JDK, which `setup` cannot install.
 - Secrets are masked. `area audit-masking` checks files for leaks, and `report` and `evidence create`
   refuse to write output that contains one.
 
+## Demo apps
+
+[demo/](demo/README.md) has two Android apps, one vulnerable on purpose and one hardened, built without
+Gradle, with a mock backend and a written-down answer key (72 items, [EXPECTED.md](demo/EXPECTED.md)).
+The tests build them, scan them, and compare area's result with the key item by item, so both
+improvements and regressions have to be recorded.
+
 ## Limits
 
 - Checks are heuristics on strings, names and file structure. They miss protections that are packed

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system"/>
+        </trust-anchors>
+    </base-config>
+    <domain-config>
+        <domain includeSubdomains="true">api.demo.invalid</domain>
+        <pin-set expiration="2030-01-01">
+            <pin digest="SHA-256">q+C3TQLt+VLycG3V6qukG568Lvpvqp244VqNv6gQ738=</pin>
+            <pin digest="SHA-256">BGLJhdwA3UEIGfLSTrEMnjDuHudQtR1Wz6CVl6Q6MsY=</pin>
+        </pin-set>
+    </domain-config>
+</network-security-config>

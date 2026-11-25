@@ -5,7 +5,7 @@ progress lines, and prints a heartbeat while it is quiet. REA's JSON output goes
 the chat. The result is `rea-findings.json`, ready for `area import`.
 
 REA's Android commands take a standalone APK. For an AAR the REA step is the release-exposure audit,
-and the code-level look is JADX (REA's Android provider) run directly.
+and the code-level look is JADX, the decompiler REA's Android workflow is built on, run directly.
 """
 from __future__ import annotations
 
@@ -72,6 +72,16 @@ def hide_jadx_noise(line: str) -> Optional[str]:
     if line[:1] in (" ", "\t") or line.startswith(("at ", "jadx.", "java.", "Caused by")):
         return "detail lines"
     return None
+
+
+def rea_error(path: str) -> str:
+    """The message REA wrote when a command failed, shortened."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            msg = str(json.load(f).get("message", ""))
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return " (REA: %s)" % (msg[:230] + ("..." if len(msg) > 230 else "")) if msg else ""
 
 
 def _load(path: str) -> Dict[str, Any]:
@@ -169,7 +179,7 @@ def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False) -> 
             f = os.path.join(out_dir, "rea-%s.json" % cmd)
             code = run_to_file([rea, cmd, target, "--json"], f, out, "rea: ")
             done(name, st, code == 0, "evidence in %s" % os.path.basename(f) if code == 0
-                 else "rea exited %d" % code)
+                 else "rea exited %d%s" % (code, rea_error(f)))
         elif name == "javascript":
             st = step(i, "REA analyze-javascript-application (evidence saved, not interpreted yet)")
             f = os.path.join(out_dir, "rea-analyze-javascript-application.json")
@@ -215,7 +225,7 @@ def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False) -> 
             findings += found
             done(name, st, ok, note)
         elif name == "decompile":
-            st = step(i, "JADX decompile (REA's Android provider), then code checks")
+            st = step(i, "JADX decompile, then code checks")
             jadx = find_tool("jadx")
             if not jadx:
                 done(name, st, False, "jadx not found. Run `python3 -m area setup`")

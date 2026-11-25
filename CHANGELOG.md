@@ -8,6 +8,10 @@
 - `area deep` runs REA and JADX checks on a target and writes a REA findings file. `--osv` checks
   declared dependencies against osv.dev.
 - Verdicts carry a basis (`traced` or `pattern`) that sets how far a confirmation raises confidence.
+- Demo apps (vulnerable and hardened) with a mock backend, a no-Gradle build script and a ground
+  truth that the tests compare area against. See demo/README.md.
+- Class names are read from the dex tables, so classes in the default package (R8 output) are counted.
+- A rule matched in several decompiled files reports the worst one and lists the others.
 - Skill asks five multiple-choice questions on the first command and treats REA as a required step.
 
 ## 0.2.0

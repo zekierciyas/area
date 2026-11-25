@@ -1,7 +1,7 @@
 """Checks on JADX-decompiled Java sources, the deep step for Android targets.
 
 REA's Android commands take a standalone APK. For an AAR, and as a second look for APKs, `area deep`
-decompiles with JADX (REA's own Android provider) and runs these checks on the sources. They read
+decompiles with JADX (the decompiler REA's Android workflow is built on) and runs these checks on the sources. They read
 decompiled code, so they are more precise than string search over dex bytes, but they are still
 pattern checks. Each finding says so.
 
@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Tuple
 
 MAX_FILES = 20000
 MAX_FILE_BYTES = 2 * 1024 * 1024
+SEV_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 LIMIT = ("Pattern check on JADX-decompiled sources. Decompilation can be incomplete, and a match "
          "shows the code exists, not that it runs.")
 
@@ -107,27 +108,40 @@ RULES: List[Tuple[str, str, "re.Pattern[str]", str, str, str, str, str, float, s
 ]
 
 
+def _rate(rid: str, severity: str, conf: float, text: str) -> Tuple[str, float, str]:
+    """Severity, confidence and note for one matching file. A file that handles eMRTD data is
+    probably required to use SHA-1, so it is rated down."""
+    if rid == "REA-CRY-002" and re.search(r"jmrtd|MRTD|ICAO|MRZInfo", text):
+        return "info", 0.4, (" This file handles eMRTD/ICAO 9303 data, where the standard requires "
+                             "SHA-1, so this is probably mandated.")
+    return severity, conf, ""
+
+
 def _scan_rules(sources: List[Tuple[str, str]]) -> List[Dict[str, Any]]:
+    """One finding per rule. The file with the worst rating is the evidence, the others are listed,
+    so a harmless first match can not hide a real one."""
     out: List[Dict[str, Any]] = []
     for rid, title, pat, severity, cat, impact, fix, masvs, conf, effort in RULES:
-        hits = [(p, m, t) for p, t in sources for m in [pat.search(t)] if m]
+        hits = []
+        for p, t in sources:
+            m = pat.search(t)
+            if m:
+                sev, c, note = _rate(rid, severity, conf, t)
+                hits.append((-SEV_RANK[sev], p, m, t, sev, c, note))
         if not hits:
             continue
-        path, m, text = hits[0]
-        note = ""
-        if rid == "REA-CRY-002" and re.search(r"jmrtd|MRTD|ICAO|MRZInfo", text):
-            sev, conf = "info", 0.4
-            note = (" This file handles eMRTD/ICAO 9303 data, where the standard requires SHA-1, "
-                    "so this is probably mandated.")
-        else:
-            sev = severity
-        more = "" if len(hits) == 1 else "\n(+%d more file(s))" % (len(hits) - 1)
+        hits.sort(key=lambda h: (h[0], h[1]))
+        _, path, m, text, sev, c, note = hits[0]
+        others = ["also: %s (%s)" % (h[1], h[4]) for h in hits[1:6]]
+        if len(hits) > 6:
+            others.append("(+%d more file(s))" % (len(hits) - 6))
         out.append({
             "id": rid, "title": title, "category": cat, "severity": sev,
             "evidence": {"file": "jadx:" + path, "line": _line_of(text, m.start()),
-                         "snippet": _excerpt(text, m) + more, "limitations": LIMIT + note},
+                         "snippet": "\n".join([_excerpt(text, m)] + others),
+                         "limitations": LIMIT + note},
             "impact": impact, "fix": {"summary": fix}, "masvs": masvs,
-            "attacker_effort": "minutes", "effort": effort, "confidence": conf})
+            "attacker_effort": "minutes", "effort": effort, "confidence": c})
     return out
 
 

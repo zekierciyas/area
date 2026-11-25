@@ -1,0 +1,70 @@
+# Demo apps
+
+Two small Android apps that exist to test area against a known answer.
+
+- **vulnerable**: weaknesses added on purpose, listed in [EXPECTED.md](EXPECTED.md). Fake secrets and
+  fake endpoints (`*.invalid`). **Do not publish it.** Some of the fake keys look like real ones on
+  purpose, so a secret scanner on a public host may complain about this folder.
+- **hardened**: the same features done carefully, a reference for what area should leave alone. It is
+  not a claim of being secure.
+
+Both use a mock backend (`MockBackend`): server responses are canned values and the requests the app
+"sends" go to an in-memory journal. The real client (`NetClient`) is compiled in but switched off, so
+static analysis sees it.
+
+## Build
+
+No Gradle. The build uses `aapt2`, `javac`, `d8` (vulnerable) or R8 (hardened), `zipalign` and
+`apksigner` from the Android SDK, and the NDK for a small native library if one is installed.
+
+```bash
+python3 demo/build.py all --out out/demo        # or: vulnerable | hardened, --skip-native
+```
+
+The vulnerable APK is signed with a debug certificate, v1 scheme only, `minSdk 21`, `targetSdk 28`. The
+hardened one is signed with a release key, v2 and v3, `minSdk 26`. Keys are generated into
+`out/demo/keys`.
+
+## Run area on them
+
+```bash
+export PYTHONPATH=src
+python3 -m area scan out/demo/vulnerable/demo-vulnerable.apk --authorized -o out/demo/vulnerable/scan.json
+python3 -m area deep out/demo/vulnerable/demo-vulnerable.apk --authorized -o out/demo/vulnerable/deep
+python3 -m area import out/demo/vulnerable/scan.json out/demo/vulnerable/deep/rea-findings.json \
+    -o out/demo/vulnerable/merged.json
+python3 demo/evaluate.py out/demo/vulnerable/merged.json vulnerable
+```
+
+`evaluate.py` prints how many weaknesses area found and lists every mismatch with the ground truth.
+For the hardened APK pass `hardened` as the second argument.
+
+## The ground truth
+
+`ground_truth.py` is the source. `render_expected.py` writes `expected.json` and `EXPECTED.md` from
+it. Each item says how the weakness appears in each variant and whether area reports it **today**.
+That last field is a ratchet: `tests/test_demo.py` fails when the tool does something different, in
+either direction. When you add a rule that finds a missed weakness, change `detected` to `True` and
+run `python3 demo/render_expected.py`. When a change makes the tool miss something it found before,
+the test tells you.
+
+The tests build both APKs and scan them when the Android SDK and `area setup` are present, and skip
+that part otherwise. The ground truth checks always run.
+
+## Adding a weakness
+
+1. Add an item to `ground_truth.py` first, with the rules and needles you expect. Write what the
+   tool does today, not what you wish it did.
+2. Add the code to both variants (`app/vulnerable`, `app/hardened`). Keep the class names the same.
+3. Run `python3 demo/render_expected.py`, then the tests.
+
+## What the first runs found
+
+Writing the ground truth first and scanning second showed real defects in area, which are now fixed:
+
+- A rule matched in several files showed only the first one, so a harmless match (eMRTD SHA-1) hid a
+  real one (an MD5 password hash). Findings now name the worst file and list the others.
+- Classes in the default package, which R8 produces, were not counted, so an obfuscated app was
+  judged to have too few classes. Class names now come from the dex tables.
+- The hardened build needed optimization off to keep enough classes. With it on, R8 merges them and
+  area says "too few classes" (item P04, not fixed yet).
