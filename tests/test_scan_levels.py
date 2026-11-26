@@ -118,7 +118,7 @@ class ScanLevelTests(unittest.TestCase):
     def test_stdout_json_in_a_pipe_when_no_output_file(self):
         code, out, _ = run(["scan", self.apk, "--authorized"])
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out)["schema_version"], 2)
+        self.assertEqual(json.loads(out)["schema_version"], 3)
 
     def test_osv_needs_deep(self):
         code, _, err = self.scan("--authorized", "--osv")

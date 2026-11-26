@@ -112,6 +112,80 @@
           },
           "inconclusive": {
             "type": "boolean"
+          },
+          "flow": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "required": [
+                "file",
+                "line",
+                "role"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "integer"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [
+                    "source",
+                    "call",
+                    "assign",
+                    "sink",
+                    "return",
+                    "note"
+                  ]
+                },
+                "code": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "chain": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string"
+            }
+          },
+          "attacker_scenario": {
+            "type": "string"
+          },
+          "preconditions": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string"
+            }
+          },
+          "likelihood": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "cwe": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "pattern": "^CWE-[0-9]+$"
+            }
+          },
+          "needs_manual_verification": {
+            "type": "boolean"
+          },
+          "dynamic_check": {
+            "type": "string"
           }
         }
       }
@@ -154,6 +228,42 @@
       "type": "array",
       "items": {
         "type": "string"
+      }
+    },
+    "reviewer_notes": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "required": [
+          "section",
+          "text",
+          "evidence"
+        ],
+        "properties": {
+          "section": {
+            "enum": [
+              "summary",
+              "finding"
+            ]
+          },
+          "finding": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 800
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       }
     }
   }

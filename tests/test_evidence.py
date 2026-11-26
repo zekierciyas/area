@@ -43,8 +43,16 @@ def source_rule_ids():
     for fp in glob.glob(os.path.join(ROOT, "src", "area", "checks", "*.py")):
         with open(fp, encoding="utf-8") as f:
             ids.update(re.findall(r'"((?:AREA-[A-Z]+|IOS)-\d{3})"', f.read()))
-    with open(os.path.join(ROOT, "src", "area", "sig_checks.py"), encoding="utf-8") as f:
-        ids.update(re.findall(r'"(REA-SIG-\d{3})"', f.read()))
+    for name in ("sig_checks.py", "native_checks.py"):
+        with open(os.path.join(ROOT, "src", "area", name), encoding="utf-8") as f:
+            ids.update(re.findall(r'"(REA-(?:SIG|PKG|NAT|UNITY)-\d{3})"', f.read()))
+    for fp in glob.glob(os.path.join(ROOT, "src", "area", "code", "rules_*.py")):
+        with open(fp, encoding="utf-8") as f:
+            ids.update(re.findall(r'Rule\("(REA-[A-Z]+-\d{3})"', f.read()))
+    for name in ("chains.py", "native_flow.py"):
+        with open(os.path.join(ROOT, "src", "area", name), encoding="utf-8") as f:
+            ids.update(re.findall(r'"(REA-(?:CHAIN|NATIVE)-\d{3})"', f.read()))
+    ids.update({"AREA-MANIFEST-006", "AREA-NET-002", "AREA-SECRET-007", "AREA-OBF-002"})
     return ids
 
 

@@ -10,7 +10,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": 2
+      "const": 3
     },
     "provenance": {
       "type": "object",
@@ -309,6 +309,44 @@
           }
         }
       }
+    },
+    "method": {
+      "type": "object"
+    },
+    "surface": {
+      "type": "object"
+    },
+    "reviewer_notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "section",
+          "text",
+          "evidence"
+        ],
+        "properties": {
+          "section": {
+            "enum": [
+              "summary",
+              "finding"
+            ]
+          },
+          "finding": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -401,6 +439,12 @@
             },
             "code": {
               "type": "string"
+            },
+            "before": {
+              "type": "string"
+            },
+            "lang": {
+              "type": "string"
             }
           }
         },
@@ -443,6 +487,103 @@
         },
         "inconclusive": {
           "type": "boolean"
+        },
+        "flow": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "file",
+              "line",
+              "role"
+            ],
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              },
+              "method": {
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "source",
+                  "call",
+                  "assign",
+                  "sink",
+                  "return",
+                  "note"
+                ]
+              },
+              "code": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "chain": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "basis": {
+          "enum": [
+            "manifest",
+            "metadata",
+            "signature",
+            "decompiled",
+            "flow",
+            "native",
+            "pattern",
+            "chain",
+            ""
+          ]
+        },
+        "tier": {
+          "enum": [
+            "confirmed",
+            "likely",
+            "possible",
+            ""
+          ]
+        },
+        "attacker_scenario": {
+          "type": "string"
+        },
+        "preconditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "likelihood": {
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            ""
+          ]
+        },
+        "cwe": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CWE-[0-9]+$"
+          }
+        },
+        "needs_manual_verification": {
+          "type": "boolean"
+        },
+        "dynamic_check": {
+          "type": "string"
+        },
+        "base_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     }

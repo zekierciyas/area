@@ -35,7 +35,8 @@ def render_sarif(scan: Dict[str, Any], audience: str = "developer") -> str:
                 "fullDescription": {"text": entry.get("why") or f.get("impact") or f["title"]},
                 "help": {"text": (f.get("fix") or {}).get("summary", "") or entry.get("fix", f["title"])},
                 "defaultConfiguration": {"level": LEVEL[f["severity"]]},
-                "properties": {"category": f["category"], "tags": ["security"] + controls,
+                "properties": {"category": f["category"],
+                               "tags": ["security"] + controls + ["external/cwe/" + c.lower() for c in f.get("cwe", [])],
                                "security-severity": SECURITY_SEVERITY[f["severity"]]}})
         ev = f.get("evidence", {})
         region = {"startLine": ev["line"]} if isinstance(ev.get("line"), int) and ev["line"] > 0 else None
@@ -49,6 +50,18 @@ def render_sarif(scan: Dict[str, Any], audience: str = "developer") -> str:
             "properties": {"severity": f["severity"], "confidence": f.get("confidence"),
                            "fixEffort": f.get("effort"), "source": f.get("source", "area"),
                            "evidence": ev.get("snippet", "")[:500]}}
+        if f.get("flow"):
+            res["codeFlows"] = [{"threadFlows": [{"locations": [
+                {"location": {
+                    "physicalLocation": dict(
+                        {"artifactLocation": {"uri": _uri(str(st.get("file", "unknown")))}},
+                        **({"region": {"startLine": st["line"]}}
+                           if isinstance(st.get("line"), int) and st["line"] > 0 else {})),
+                    "message": {"text": "%s: %s" % (st.get("role", "step"), str(st.get("code", ""))[:200])}}}
+                for st in f["flow"]]}]}]
+        for k in ("basis", "tier", "likelihood", "cwe"):
+            if f.get(k):
+                res["properties"][k] = f[k]
         if suppressed:
             res["suppressions"] = [{"kind": "external", "justification": suppressed}]
         results.append(res)

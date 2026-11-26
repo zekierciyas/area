@@ -16,7 +16,7 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 ## Summary
 
 - Items in version 1: 65 real weaknesses and 4 decoys.
-- Expected to be detected today: **26 of 65 (40%)**.
+- Expected to be detected today: **63 of 65 (97%)**.
 - Expected scores: vulnerable at most 59 (grade F). Hardened at least 90 (grade A) with at least 95% coverage.
 - The hardened variant may still report: `REA-CRY-002` (info, the eMRTD decoy (C10)); `REA-SDK-002` (info, library inventory of the APK).
 
@@ -33,19 +33,21 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 | M07 | Exported Messenger service without caller check (MessengerService) | exported="true", no caller check | exported="false" | static rule | **detected** (AREA-MANIFEST-004) |
 | M08 | Exported deep-link activity (LinkActivity) | exported, browsable, no permission | not exported, no deep link | static rule | **detected** (AREA-MANIFEST-005) |
 | M09 | Exported redirect activity (RedirectActivity) | exported, no permission | not exported | static rule | **detected** (AREA-MANIFEST-005) |
-| M11 | Task hijacking surface | allowTaskReparenting="true", taskAffinity="" | defaults | gap, static rule possible | **missed** (gap) |
-| M12 | Overlay permission requested | SYSTEM_ALERT_WINDOW | not requested | gap, static rule possible | **missed** (gap) |
+| M11 | Task hijacking surface | allowTaskReparenting="true", taskAffinity="" | defaults | static rule | **detected** (AREA-MANIFEST-006) |
+| M12 | Overlay permission requested | SYSTEM_ALERT_WINDOW | not requested | REA/JADX rule | **detected** (REA-PKG-003) |
 | M13 | Sensitive screen without FLAG_SECURE | no FLAG_SECURE (Windowing) | FLAG_SECURE set | gap, needs decompiled code | **missed** (gap) |
-| M14 | Mutable PendingIntent (Notifier) | FLAG_MUTABLE, empty intent | FLAG_IMMUTABLE, explicit intent | gap, needs decompiled code | **missed** (gap) |
+| M14 | Mutable PendingIntent (Notifier) | FLAG_MUTABLE, empty intent | FLAG_IMMUTABLE, explicit intent | REA/JADX rule | **detected** (REA-IPC-001) |
+
+- **M12**: From REA's inspect-android-package (area standard and deep).
 
 ## Storage
 
 | Id | Weakness | Vulnerable | Hardened (correct use) | Class | area today |
 |---|---|---|---|---|---|
-| S01 | Token in plain SharedPreferences (PrefsStore) | putString(token) | sealed with a Keystore key | gap, needs decompiled code | **missed** (gap) |
-| S02 | Token written to the log (LogSink) | Log.d("auth", "token=" + token) | no sensitive value logged | REA/JADX rule | **detected** (REA-LOG-001) |
-| S03 | Token written to external storage (ExtStore) | getExternalStorageDirectory() | internal files dir | gap, needs decompiled code | **missed** (gap) |
-| S04 | Token copied to the clipboard (ClipHelper) | ClipboardManager.setPrimaryClip | no clipboard use | gap, needs decompiled code | **missed** (gap) |
+| S01 | Token in plain SharedPreferences (PrefsStore) | putString(token) | sealed with a Keystore key | REA/JADX rule | **detected** (REA-STO-001, REA-FLOW-007) |
+| S02 | Token written to the log (LogSink) | Log.d("auth", "token=" + token) | no sensitive value logged | REA/JADX rule | **detected** (REA-LOG-001, REA-FLOW-006) |
+| S03 | Token written to external storage (ExtStore) | getExternalStorageDirectory() | internal files dir | REA/JADX rule | **detected** (REA-STO-003) |
+| S04 | Token copied to the clipboard (ClipHelper) | ClipboardManager.setPrimaryClip | no clipboard use | REA/JADX rule | **detected** (REA-STO-004, REA-FLOW-008) |
 
 ## Secrets
 
@@ -55,11 +57,11 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 | K02 | Google API key in strings.xml | resource string AIza... | not in the app | static rule | **detected** (AREA-SECRET-005) |
 | K03 | JWT in assets/config.json | eyJ... token | no token | static rule | **detected** (AREA-SECRET-006) |
 | K04 | Private key in assets/server_key.pem | PEM private key block | none | static rule | **detected** (AREA-SECRET-002) |
-| K05 | Slack token, Base64 in code (Secrets) | decoded at run time | none | static rule | **missed** (rule AREA-SECRET-003 exists, evaded) |
-| K06 | GitHub token assembled at run time (Secrets) | two fields joined | none | static rule | **missed** (rule AREA-SECRET-004 exists, evaded) |
-| K07 | Key XOR-encoded in code (XorKey) | XOR 0x5A byte array | none | gap, static rule possible | **missed** (gap) |
-| K08 | Encrypted asset with its key in code (ModelKey) | assets/model.enc + AES key | key from the backend | gap, static rule possible | **missed** (gap) |
-| K09 | Keystore file shipped in assets | assets/release.jks | none | gap, static rule possible | **missed** (gap) |
+| K05 | Slack token, Base64 in code (Secrets) | decoded at run time | none | REA/JADX rule | **detected** (REA-SEC-001) |
+| K06 | GitHub token assembled at run time (Secrets) | two fields joined | none | REA/JADX rule | **detected** (REA-SEC-001) |
+| K07 | Key XOR-encoded in code (XorKey) | XOR 0x5A byte array | none | REA/JADX rule | **detected** (REA-CRY-012) |
+| K08 | Encrypted asset with its key in code (ModelKey) | assets/model.enc + AES key | key from the backend | REA/JADX rule | **detected** (REA-CRY-003, REA-CRY-004) |
+| K09 | Keystore file shipped in assets | assets/release.jks | none | static rule | **detected** (AREA-SECRET-007) |
 
 - **K05**: Evasion: the pattern never appears in the file.
 - **K06**: Evasion: split constants.
@@ -71,12 +73,12 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 | C01 | ECB mode (EcbBox) | Cipher.getInstance("AES") | AES/GCM/NoPadding | REA/JADX rule | **detected** (REA-CRY-001) |
 | C02 | Key literal in code (KeyHolder) | new SecretKeySpec("0123...".getBytes()) | Keystore-generated key | REA/JADX rule | **detected** (REA-CRY-003) |
 | C03 | MD5 password hash (PassHash) | MessageDigest.getInstance("MD5") | PBKDF2WithHmacSHA256 | REA/JADX rule | **detected** (REA-CRY-002) |
-| C04 | Constant GCM nonce (IvBox) | new byte[12] | random nonce per message | gap, needs decompiled code | **missed** (gap) |
-| C05 | Key derived from ANDROID_ID (DeviceKey) | Settings.Secure android_id | Keystore key | gap, needs decompiled code | **missed** (gap) |
-| C06 | java.util.Random for an OTP (OtpGen) | new Random() | SecureRandom | gap, needs decompiled code | **missed** (gap) |
-| C07 | MAC compared with Arrays.equals (MacCheck) | not constant time | MessageDigest.isEqual | gap, needs decompiled code | **missed** (gap) |
-| C08 | SecureRandom seeded with a constant (SeedRng) | setSeed(42) | no seed | gap, needs decompiled code | **missed** (gap) |
-| C09 | RSA with PKCS#1 v1.5 padding (RsaBox) | RSA/ECB/PKCS1Padding | OAEPWithSHA-256AndMGF1Padding | gap, needs decompiled code | **missed** (gap) |
+| C04 | Constant GCM nonce (IvBox) | new byte[12] | random nonce per message | REA/JADX rule | **detected** (REA-CRY-004) |
+| C05 | Key derived from ANDROID_ID (DeviceKey) | Settings.Secure android_id | Keystore key | REA/JADX rule | **detected** (REA-CRY-005) |
+| C06 | java.util.Random for an OTP (OtpGen) | new Random() | SecureRandom | REA/JADX rule | **detected** (REA-CRY-006) |
+| C07 | MAC compared with Arrays.equals (MacCheck) | not constant time | MessageDigest.isEqual | REA/JADX rule | **detected** (REA-CRY-007) |
+| C08 | SecureRandom seeded with a constant (SeedRng) | setSeed(42) | no seed | REA/JADX rule | **detected** (REA-CRY-008) |
+| C09 | RSA with PKCS#1 v1.5 padding (RsaBox) | RSA/ECB/PKCS1Padding | OAEPWithSHA-256AndMGF1Padding | REA/JADX rule | **detected** (REA-CRY-009) |
 
 ## Network
 
@@ -86,38 +88,38 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 | N02 | Hostname verifier always true (HostCheck) | verify() { return true; } | default verifier | REA/JADX rule | **detected** (REA-NET-001) |
 | N03 | WebView ignores TLS errors (SslWeb) | handler.proceed() | handler.cancel() | REA/JADX rule | **detected** (REA-NET-002) |
 | N04 | No certificate pinning | no pin-set, no pinner | pin-set in the network config | static rule | **detected** (AREA-NET-001) |
-| N05 | User-installed CAs trusted | <certificates src="user"/> | system CAs only | gap, static rule possible | **missed** (gap) |
-| N06 | TLS 1.0 context (TlsFactory) | SSLContext.getInstance("TLSv1") | "TLSv1.2" | gap, needs decompiled code | **missed** (gap) |
-| N07 | Mixed content allowed (MixedWeb) | MIXED_CONTENT_ALWAYS_ALLOW | MIXED_CONTENT_NEVER_ALLOW | gap, needs decompiled code | **missed** (gap) |
-| N08 | API key in the URL query (UrlBuilder) | ?apikey=... | key in a header | gap, needs decompiled code | **missed** (gap) |
+| N05 | User-installed CAs trusted | <certificates src="user"/> | system CAs only | static rule | **detected** (AREA-NET-002) |
+| N06 | TLS 1.0 context (TlsFactory) | SSLContext.getInstance("TLSv1") | "TLSv1.2" | REA/JADX rule | **detected** (REA-NET-004) |
+| N07 | Mixed content allowed (MixedWeb) | MIXED_CONTENT_ALWAYS_ALLOW | MIXED_CONTENT_NEVER_ALLOW | REA/JADX rule | **detected** (REA-WEB-004) |
+| N08 | API key in the URL query (UrlBuilder) | ?apikey=... | key in a header | REA/JADX rule | **detected** (REA-NET-005) |
 
 ## WebView
 
 | Id | Weakness | Vulnerable | Hardened (correct use) | Class | area today |
 |---|---|---|---|---|---|
-| M15 | WebView debugging enabled (WebDebug) | setWebContentsDebuggingEnabled(true) | false | gap, needs decompiled code | **missed** (gap) |
+| M15 | WebView debugging enabled (WebDebug) | setWebContentsDebuggingEnabled(true) | false | REA/JADX rule | **detected** (REA-WEB-005) |
 | W01 | File access from file URLs (FileAccessWeb) | setAllowFileAccessFromFileURLs(true) | defaults | REA/JADX rule | **detected** (REA-WEB-001) |
-| W02 | JavaScript bridge exposes the token (JsBridge) | addJavascriptInterface | no bridge | gap, needs decompiled code | **missed** (gap) |
-| W03 | Untrusted URL loaded (DeepLinkWeb) | loadUrl(intent data) | https and host allow-list | gap, needs decompiled code | **missed** (gap) |
+| W02 | JavaScript bridge exposes the token (JsBridge) | addJavascriptInterface | no bridge | REA/JADX rule | **detected** (REA-WEB-002) |
+| W03 | Untrusted URL loaded (DeepLinkWeb) | loadUrl(intent data) | https and host allow-list | REA/JADX rule | **detected** (REA-WEB-003, REA-FLOW-001) |
 
 ## Android-specific
 
 | Id | Weakness | Vulnerable | Hardened (correct use) | Class | area today |
 |---|---|---|---|---|---|
-| X01 | Intent redirection (Nav) | startActivity(getParcelableExtra) | component allow-list | gap, needs decompiled code | **missed** (gap) |
-| X02 | Zip Slip (Unzip) | new File(dir, entry.getName()) | canonical path check | gap, needs decompiled code | **missed** (gap) |
-| X03 | Implicit broadcast carrying the token (TokenBroadcast) | sendBroadcast(intent) | setPackage and a permission | gap, needs decompiled code | **missed** (gap) |
-| X04 | Password field without suggestion flags (PwdField) | TEXT_VARIATION_PASSWORD | plus TYPE_TEXT_FLAG_NO_SUGGESTIONS | gap, needs decompiled code | **missed** (gap) |
-| X05 | Local HTTP server on every interface (LocalServer) | new ServerSocket(8080) | loopback only | gap, needs decompiled code | **missed** (gap) |
-| X06 | Path traversal in the provider (NotesProvider.openFile) | new File(dir, uri.getPath()) | canonical path check | gap, needs decompiled code | **missed** (gap) |
+| X01 | Intent redirection (Nav) | startActivity(getParcelableExtra) | component allow-list | REA/JADX rule | **detected** (REA-IPC-002, REA-FLOW-002) |
+| X02 | Zip Slip (Unzip) | new File(dir, entry.getName()) | canonical path check | REA/JADX rule | **detected** (REA-IPC-005, REA-FLOW-003) |
+| X03 | Implicit broadcast carrying the token (TokenBroadcast) | sendBroadcast(intent) | setPackage and a permission | REA/JADX rule | **detected** (REA-IPC-003, REA-FLOW-009) |
+| X04 | Password field without suggestion flags (PwdField) | TEXT_VARIATION_PASSWORD | plus TYPE_TEXT_FLAG_NO_SUGGESTIONS | REA/JADX rule | **detected** (REA-STO-005, REA-STO-006) |
+| X05 | Local HTTP server on every interface (LocalServer) | new ServerSocket(8080) | loopback only | REA/JADX rule | **detected** (REA-NET-006) |
+| X06 | Path traversal in the provider (NotesProvider.openFile) | new File(dir, uri.getPath()) | canonical path check | REA/JADX rule | **detected** (REA-IPC-004, REA-FLOW-003) |
 
 ## Authentication
 
 | Id | Weakness | Vulnerable | Hardened (correct use) | Class | area today |
 |---|---|---|---|---|---|
-| A01 | JWT with alg none accepted by the client (JwtParse) | none accepted | rejected, verified on the server | gap, needs decompiled code | **missed** (gap) |
-| A02 | PIN without lockout (PinGate) | plain compare, unlimited tries | lockout and constant-time compare | gap, needs decompiled code | **missed** (gap) |
-| A03 | OTP checked on the client (OtpGate) | equals(expected) | backend verifies | gap, needs decompiled code | **missed** (gap) |
+| A01 | JWT with alg none accepted by the client (JwtParse) | none accepted | rejected, verified on the server | REA/JADX rule | **detected** (REA-AUTH-002) |
+| A02 | PIN without lockout (PinGate) | plain compare, unlimited tries | lockout and constant-time compare | REA/JADX rule | **detected** (REA-AUTH-003) |
+| A03 | OTP checked on the client (OtpGate) | equals(expected) | backend verifies | REA/JADX rule | **detected** (REA-AUTH-004) |
 | P03 | Biometric prompt without a CryptoObject (planned) | BiometricPrompt, no CryptoObject | CryptoObject bound to a Keystore key | gap, needs decompiled code | not built yet |
 
 ## RE resistance
@@ -127,16 +129,17 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 | R01 | No obfuscation | plain class names, debug info | R8 full mode | static rule | **detected** (AREA-OBF-001) |
 | R02 | No debugger, hook or root detection | Integrity.ok() returns true | debugger, Frida, su and emulator checks, enforced | static rule | **detected** (AREA-DEBUG-001) |
 | R03 | No signature or integrity check | none | signing certificate compared | static rule | **detected** (AREA-TAMPER-001) |
-| R04 | Premium check is one local boolean (License) | isPremium() reads a flag | backend decides | gap, needs decompiled code | **missed** (gap) |
-| R05 | Debug info kept (SourceFile, line numbers) | d8 debug mode | R8 strips the attributes | gap, static rule possible | **missed** (gap) |
-| R06 | Class loaded by plain name (Reflect) | Class.forName("dev.area.demo...") | direct call | gap, needs decompiled code | **missed** (gap) |
-| R07 | Hard-coded test credentials (Creds) | admin / admin | none | gap, needs decompiled code | **missed** (gap) |
-| R08 | Native library: static key, symbols, no stack protector | libdemo.so -g | stripped, -fstack-protector-strong | gap, static rule possible | **missed** (gap) |
-| R09 | Debug certificate, v1-only signature, minSdk 21 | androiddebugkey | release key, v2 and v3, minSdk 26 | REA/JADX rule | **detected** (REA-SIG-001, REA-SIG-002) |
+| R04 | Premium check is one local boolean (License) | isPremium() reads a flag | backend decides | REA/JADX rule | **detected** (REA-BIZ-001) |
+| R05 | Debug info kept (SourceFile, line numbers) | d8 debug mode | R8 strips the attributes | static rule | **detected** (AREA-OBF-002) |
+| R06 | Class loaded by plain name (Reflect) | Class.forName("dev.area.demo...") | direct call | REA/JADX rule | **detected** (REA-REF-001) |
+| R07 | Hard-coded test credentials (Creds) | admin / admin | none | REA/JADX rule | **detected** (REA-AUTH-001) |
+| R08 | Native library: static key, symbols, no stack protector | libdemo.so -g | stripped, -fstack-protector-strong | REA/JADX rule | **missed** (rule REA-NAT-005 exists, evaded) |
+| R09 | Debug certificate, v1-only signature, minSdk 21 | androiddebugkey | release key, v2 and v3, minSdk 26 | REA/JADX rule | **detected** (REA-SIG-001, REA-SIG-002, REA-PKG-001) |
 | P01 | Protections present but ignored (third variant) (planned) | root check result unused | n/a | gap, needs decompiled code | not built yet |
 | P04 | Small optimized app: too few classes to rate obfuscation (planned) | n/a | R8 with optimization merges helper classes | gap, static rule possible | not built yet |
 
-- **R09**: From REA's inspect-apk-signature (area standard and deep). minSdk is not checked yet.
+- **R08**: Found (REA-NAT-005, symbols not stripped) only when the demo is built with the NDK. The test build skips the native library, so the ratchet stays False. A static key and the stack protector are not judged: the protector row is 'unknown' on both variants.
+- **R09**: From REA's inspect-apk-signature and inspect-android-package (area standard and deep).
 - **P01**: Needs a third 'partial' variant. Tests marker-based false negatives.
 - **P04**: Seen in the first run: 61 classes became 16 and area said 'too few classes'. Component classes keep their names by necessity and could be left out of the ratio.
 

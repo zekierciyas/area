@@ -171,12 +171,14 @@
       "title": "Task hijacking surface",
       "vulnerable": "allowTaskReparenting=\"true\", taskAffinity=\"\"",
       "hardened": "defaults",
-      "class": "gap-static",
-      "rules": [],
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-006"
+      ],
       "needles": [
         "allowTaskReparenting"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -186,14 +188,16 @@
       "title": "Overlay permission requested",
       "vulnerable": "SYSTEM_ALERT_WINDOW",
       "hardened": "not requested",
-      "class": "gap-static",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-PKG-003"
+      ],
       "needles": [
         "SYSTEM_ALERT_WINDOW"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
-      "note": ""
+      "note": "From REA's inspect-android-package (area standard and deep)."
     },
     {
       "id": "M13",
@@ -216,12 +220,14 @@
       "title": "Mutable PendingIntent (Notifier)",
       "vulnerable": "FLAG_MUTABLE, empty intent",
       "hardened": "FLAG_IMMUTABLE, explicit intent",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-IPC-001"
+      ],
       "needles": [
         "Notifier"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -231,12 +237,14 @@
       "title": "WebView debugging enabled (WebDebug)",
       "vulnerable": "setWebContentsDebuggingEnabled(true)",
       "hardened": "false",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-WEB-005"
+      ],
       "needles": [
         "WebDebug"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -246,12 +254,15 @@
       "title": "Token in plain SharedPreferences (PrefsStore)",
       "vulnerable": "putString(token)",
       "hardened": "sealed with a Keystore key",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-STO-001",
+        "REA-FLOW-007"
+      ],
       "needles": [
         "PrefsStore"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -263,7 +274,8 @@
       "hardened": "no sensitive value logged",
       "class": "decompiled",
       "rules": [
-        "REA-LOG-001"
+        "REA-LOG-001",
+        "REA-FLOW-006"
       ],
       "needles": [
         "LogSink"
@@ -278,12 +290,14 @@
       "title": "Token written to external storage (ExtStore)",
       "vulnerable": "getExternalStorageDirectory()",
       "hardened": "internal files dir",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-STO-003"
+      ],
       "needles": [
         "ExtStore"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -293,12 +307,15 @@
       "title": "Token copied to the clipboard (ClipHelper)",
       "vulnerable": "ClipboardManager.setPrimaryClip",
       "hardened": "no clipboard use",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-STO-004",
+        "REA-FLOW-008"
+      ],
       "needles": [
         "ClipHelper"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -376,12 +393,14 @@
       "title": "Slack token, Base64 in code (Secrets)",
       "vulnerable": "decoded at run time",
       "hardened": "none",
-      "class": "static",
+      "class": "decompiled",
       "rules": [
-        "AREA-SECRET-003"
+        "REA-SEC-001"
       ],
-      "needles": [],
-      "detected": false,
+      "needles": [
+        "Secrets"
+      ],
+      "detected": true,
       "implemented": true,
       "note": "Evasion: the pattern never appears in the file."
     },
@@ -391,12 +410,14 @@
       "title": "GitHub token assembled at run time (Secrets)",
       "vulnerable": "two fields joined",
       "hardened": "none",
-      "class": "static",
+      "class": "decompiled",
       "rules": [
-        "AREA-SECRET-004"
+        "REA-SEC-001"
       ],
-      "needles": [],
-      "detected": false,
+      "needles": [
+        "Secrets"
+      ],
+      "detected": true,
       "implemented": true,
       "note": "Evasion: split constants."
     },
@@ -406,12 +427,14 @@
       "title": "Key XOR-encoded in code (XorKey)",
       "vulnerable": "XOR 0x5A byte array",
       "hardened": "none",
-      "class": "gap-static",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-012"
+      ],
       "needles": [
         "XorKey"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -421,13 +444,16 @@
       "title": "Encrypted asset with its key in code (ModelKey)",
       "vulnerable": "assets/model.enc + AES key",
       "hardened": "key from the backend",
-      "class": "gap-static",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-003",
+        "REA-CRY-004"
+      ],
       "needles": [
         "ModelKey",
         "model.enc"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -437,12 +463,14 @@
       "title": "Keystore file shipped in assets",
       "vulnerable": "assets/release.jks",
       "hardened": "none",
-      "class": "gap-static",
-      "rules": [],
+      "class": "static",
+      "rules": [
+        "AREA-SECRET-007"
+      ],
       "needles": [
         "release.jks"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -518,12 +546,14 @@
       "title": "Constant GCM nonce (IvBox)",
       "vulnerable": "new byte[12]",
       "hardened": "random nonce per message",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-004"
+      ],
       "needles": [
         "IvBox"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -533,12 +563,14 @@
       "title": "Key derived from ANDROID_ID (DeviceKey)",
       "vulnerable": "Settings.Secure android_id",
       "hardened": "Keystore key",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-005"
+      ],
       "needles": [
         "DeviceKey"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -548,12 +580,14 @@
       "title": "java.util.Random for an OTP (OtpGen)",
       "vulnerable": "new Random()",
       "hardened": "SecureRandom",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-006"
+      ],
       "needles": [
         "OtpGen"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -563,12 +597,14 @@
       "title": "MAC compared with Arrays.equals (MacCheck)",
       "vulnerable": "not constant time",
       "hardened": "MessageDigest.isEqual",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-007"
+      ],
       "needles": [
         "MacCheck"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -578,12 +614,14 @@
       "title": "SecureRandom seeded with a constant (SeedRng)",
       "vulnerable": "setSeed(42)",
       "hardened": "no seed",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-008"
+      ],
       "needles": [
         "SeedRng"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -593,12 +631,14 @@
       "title": "RSA with PKCS#1 v1.5 padding (RsaBox)",
       "vulnerable": "RSA/ECB/PKCS1Padding",
       "hardened": "OAEPWithSHA-256AndMGF1Padding",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-009"
+      ],
       "needles": [
         "RsaBox"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -691,12 +731,14 @@
       "title": "User-installed CAs trusted",
       "vulnerable": "<certificates src=\"user\"/>",
       "hardened": "system CAs only",
-      "class": "gap-static",
-      "rules": [],
+      "class": "static",
+      "rules": [
+        "AREA-NET-002"
+      ],
       "needles": [
         "src=\"user\""
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -706,12 +748,14 @@
       "title": "TLS 1.0 context (TlsFactory)",
       "vulnerable": "SSLContext.getInstance(\"TLSv1\")",
       "hardened": "\"TLSv1.2\"",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-NET-004"
+      ],
       "needles": [
         "TlsFactory"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -721,12 +765,14 @@
       "title": "Mixed content allowed (MixedWeb)",
       "vulnerable": "MIXED_CONTENT_ALWAYS_ALLOW",
       "hardened": "MIXED_CONTENT_NEVER_ALLOW",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-WEB-004"
+      ],
       "needles": [
         "MixedWeb"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -736,12 +782,14 @@
       "title": "API key in the URL query (UrlBuilder)",
       "vulnerable": "?apikey=...",
       "hardened": "key in a header",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-NET-005"
+      ],
       "needles": [
         "UrlBuilder"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -785,12 +833,14 @@
       "title": "JavaScript bridge exposes the token (JsBridge)",
       "vulnerable": "addJavascriptInterface",
       "hardened": "no bridge",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-WEB-002"
+      ],
       "needles": [
         "JsBridge"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -800,12 +850,15 @@
       "title": "Untrusted URL loaded (DeepLinkWeb)",
       "vulnerable": "loadUrl(intent data)",
       "hardened": "https and host allow-list",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-WEB-003",
+        "REA-FLOW-001"
+      ],
       "needles": [
         "DeepLinkWeb"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -815,13 +868,16 @@
       "title": "Intent redirection (Nav)",
       "vulnerable": "startActivity(getParcelableExtra)",
       "hardened": "component allow-list",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-IPC-002",
+        "REA-FLOW-002"
+      ],
       "needles": [
         "Nav.forward",
         "getParcelableExtra"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -831,12 +887,15 @@
       "title": "Zip Slip (Unzip)",
       "vulnerable": "new File(dir, entry.getName())",
       "hardened": "canonical path check",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-IPC-005",
+        "REA-FLOW-003"
+      ],
       "needles": [
         "Unzip"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -846,12 +905,15 @@
       "title": "Implicit broadcast carrying the token (TokenBroadcast)",
       "vulnerable": "sendBroadcast(intent)",
       "hardened": "setPackage and a permission",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-IPC-003",
+        "REA-FLOW-009"
+      ],
       "needles": [
         "TokenBroadcast"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -861,12 +923,15 @@
       "title": "Password field without suggestion flags (PwdField)",
       "vulnerable": "TEXT_VARIATION_PASSWORD",
       "hardened": "plus TYPE_TEXT_FLAG_NO_SUGGESTIONS",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-STO-005",
+        "REA-STO-006"
+      ],
       "needles": [
         "PwdField"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -876,12 +941,14 @@
       "title": "Local HTTP server on every interface (LocalServer)",
       "vulnerable": "new ServerSocket(8080)",
       "hardened": "loopback only",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-NET-006"
+      ],
       "needles": [
         "LocalServer"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -891,12 +958,15 @@
       "title": "Path traversal in the provider (NotesProvider.openFile)",
       "vulnerable": "new File(dir, uri.getPath())",
       "hardened": "canonical path check",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-IPC-004",
+        "REA-FLOW-003"
+      ],
       "needles": [
         "openFile"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -906,12 +976,14 @@
       "title": "JWT with alg none accepted by the client (JwtParse)",
       "vulnerable": "none accepted",
       "hardened": "rejected, verified on the server",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-AUTH-002"
+      ],
       "needles": [
         "JwtParse"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -921,12 +993,14 @@
       "title": "PIN without lockout (PinGate)",
       "vulnerable": "plain compare, unlimited tries",
       "hardened": "lockout and constant-time compare",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-AUTH-003"
+      ],
       "needles": [
         "PinGate"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -936,12 +1010,14 @@
       "title": "OTP checked on the client (OtpGate)",
       "vulnerable": "equals(expected)",
       "hardened": "backend verifies",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-AUTH-004"
+      ],
       "needles": [
         "OtpGate"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -996,12 +1072,14 @@
       "title": "Premium check is one local boolean (License)",
       "vulnerable": "isPremium() reads a flag",
       "hardened": "backend decides",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-BIZ-001"
+      ],
       "needles": [
         "License"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -1011,12 +1089,14 @@
       "title": "Debug info kept (SourceFile, line numbers)",
       "vulnerable": "d8 debug mode",
       "hardened": "R8 strips the attributes",
-      "class": "gap-static",
-      "rules": [],
+      "class": "static",
+      "rules": [
+        "AREA-OBF-002"
+      ],
       "needles": [
         "SourceFile"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -1026,12 +1106,14 @@
       "title": "Class loaded by plain name (Reflect)",
       "vulnerable": "Class.forName(\"dev.area.demo...\")",
       "hardened": "direct call",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-REF-001"
+      ],
       "needles": [
         "Reflect"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -1041,12 +1123,14 @@
       "title": "Hard-coded test credentials (Creds)",
       "vulnerable": "admin / admin",
       "hardened": "none",
-      "class": "gap-decompiled",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-AUTH-001"
+      ],
       "needles": [
         "Creds"
       ],
-      "detected": false,
+      "detected": true,
       "implemented": true,
       "note": ""
     },
@@ -1056,14 +1140,16 @@
       "title": "Native library: static key, symbols, no stack protector",
       "vulnerable": "libdemo.so -g",
       "hardened": "stripped, -fstack-protector-strong",
-      "class": "gap-static",
-      "rules": [],
+      "class": "decompiled",
+      "rules": [
+        "REA-NAT-005"
+      ],
       "needles": [
         "libdemo"
       ],
       "detected": false,
       "implemented": true,
-      "note": ""
+      "note": "Found (REA-NAT-005, symbols not stripped) only when the demo is built with the NDK. The test build skips the native library, so the ratchet stays False. A static key and the stack protector are not judged: the protector row is 'unknown' on both variants."
     },
     {
       "id": "R09",
@@ -1074,15 +1160,17 @@
       "class": "decompiled",
       "rules": [
         "REA-SIG-001",
-        "REA-SIG-002"
+        "REA-SIG-002",
+        "REA-PKG-001"
       ],
       "needles": [
         "Android Debug",
-        "v1"
+        "v1",
+        "minSdk"
       ],
       "detected": true,
       "implemented": true,
-      "note": "From REA's inspect-apk-signature (area standard and deep). minSdk is not checked yet."
+      "note": "From REA's inspect-apk-signature and inspect-android-package (area standard and deep)."
     },
     {
       "id": "P01",

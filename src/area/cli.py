@@ -173,7 +173,7 @@ def _build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("report", help="render a report from scan JSON")
     r.add_argument("scan_json")
     r.add_argument("-f", "--format", default="md", help="md, html, pdf, docx, json or sarif")
-    r.add_argument("--audience", default="developer", choices=("developer", "executive"),
+    r.add_argument("--audience", default="developer", choices=("developer", "executive", "reviewer"),
                    help="developer: full findings. executive: summary, top risks, quick wins")
     r.add_argument("-o", "--output", help="write report here (default: stdout)")
     r.add_argument("--baseline", help="baseline file of accepted risks to apply")
@@ -284,9 +284,18 @@ def _status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _upgrade(scan: dict) -> dict:
+    """Scan files of schema version 2 get the version 3 fields."""
+    if isinstance(scan, dict) and scan.get("schema_version") == 2 and "findings" in scan:
+        from .enrich import enrich_dict
+
+        return enrich_dict(scan)
+    return scan
+
+
 def _read_json(path: str) -> dict:
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        return _upgrade(json.load(f))
 
 
 def _apply_baseline(scan: dict, path: str) -> dict:
@@ -440,7 +449,7 @@ def _report(args: argparse.Namespace) -> int:
     try:
         with open(args.scan_json, encoding="utf-8") as f:
             raw = f.read()
-        scan = json.loads(raw)
+        scan = _upgrade(json.loads(raw))
         if args.baseline:
             scan = _apply_baseline(scan, args.baseline)
         if fmt == "json":

@@ -14,7 +14,7 @@ import os
 import subprocess
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .detect import detect_kind
 from .jadx_checks import analyze_sources
@@ -22,7 +22,11 @@ from .models import TargetKind
 from . import osv as osv_mod
 from .pom import find_pom, parse_pom, pom_findings
 from .rea_bridge import find_tool, jadx_mcp_jar, rea_command, tool_env
-from .rea_mcp import McpError, McpSession, format_rea_log
+from .rea_mcp import McpError, McpSession, McpTimeout, format_rea_log
+from .native import extract_entry, extract_native, features, find_entry
+from .native_flow import analyze_pseudocode
+from .native_checks import (components_from_package, hardening_findings, il2cpp_findings,
+                            package_findings)
 from .sig_checks import signature_findings
 from .setup import run_streamed
 
@@ -30,6 +34,7 @@ Out = Callable[[str], None]
 ANDROID = (TargetKind.ANDROID_APK, TargetKind.ANDROID_AAB, TargetKind.ANDROID_AAR)
 HEARTBEAT = 10.0
 UNAVAILABLE = "capability_unavailable"
+TIMED_OUT = 124
 # MCP returns a summary view by default where the command line returns everything. These commands
 # need the complete evidence.
 MCP_ARGS: Dict[str, Dict[str, Any]] = {"inspect-apk-signature": {"detail": "complete"}}
@@ -40,7 +45,7 @@ class DeepError(Exception):
 
 
 def run_to_file(cmd: List[str], outfile: str, out: Out, prefix: str,
-                heartbeat: float = HEARTBEAT) -> int:
+                heartbeat: float = HEARTBEAT, timeout: Optional[float] = None) -> int:
     """Run a command with stdout saved to a file. Its stderr lines and a heartbeat go to `out`."""
     start = time.time()
     state = {"last": start}
@@ -51,6 +56,9 @@ def run_to_file(cmd: List[str], outfile: str, out: Out, prefix: str,
 
         def beat() -> None:
             while not stop.wait(1.0):
+                if timeout and time.time() - start > timeout and proc.poll() is None:
+                    state["timed_out"] = True
+                    proc.kill()
                 if time.time() - state["last"] >= heartbeat:
                     out("  %s... still running (%ds)" % (prefix, time.time() - start))
                     state["last"] = time.time()
@@ -65,18 +73,42 @@ def run_to_file(cmd: List[str], outfile: str, out: Out, prefix: str,
                 state["last"] = time.time()
         code = proc.wait()
         stop.set()
-    return code
+    return TIMED_OUT if state.get("timed_out") else code
+
+
+NATIVE_LIMIT = 3
+PSEUDO_EXT = (".c", ".cpp", ".txt", ".md", ".h")
+
+
+def read_pseudocode(folder: str, library: str, limit: int = 4000) -> Dict[str, str]:
+    """Function bodies that REA's decompile_all wrote under `folder`: {"lib:function": text}."""
+    out: Dict[str, str] = {}
+    for base, _, names in os.walk(folder):
+        for fn in sorted(names):
+            if not fn.lower().endswith(PSEUDO_EXT) or fn.lower() in ("manifest.md", "index.md"):
+                continue
+            try:
+                with open(os.path.join(base, fn), encoding="utf-8", errors="replace") as f:
+                    text = f.read(400000)
+            except OSError:
+                continue
+            out["%s:%s" % (library.split(" ")[0], os.path.splitext(fn)[0])] = text
+            if len(out) >= limit:
+                return out
+    return out
 
 
 def rea_via_mcp(session: Optional[McpSession], cmd: str, target: str, outfile: str,
-                out: Out) -> Optional[int]:
+                out: Out, budget: float = 300.0) -> Optional[int]:
     """Run one REA command through the MCP session and save its evidence to `outfile`.
-    Returns 0 on success, 1 when REA says it cannot do it here, or None when MCP failed for another
-    reason, so the caller uses the command line."""
+    Returns 0 on success, 1 when REA says it cannot do it here, TIMED_OUT when the budget ran out,
+    or None when MCP failed for another reason, so the caller uses the command line."""
     if session is None:
         return None
     try:
-        doc = session.call(cmd, dict(MCP_ARGS.get(cmd, {}), path=os.path.abspath(target)))
+        doc = session.call(cmd, dict(MCP_ARGS.get(cmd, {}), path=os.path.abspath(target)), budget)
+    except McpTimeout:
+        return TIMED_OUT
     except McpError as e:
         if UNAVAILABLE in str(e):
             with open(outfile, "w", encoding="utf-8") as f:
@@ -90,12 +122,12 @@ def rea_via_mcp(session: Optional[McpSession], cmd: str, target: str, outfile: s
 
 
 def run_rea(session: Optional[McpSession], rea: str, cmd: str, target: str, outfile: str,
-            out: Out) -> int:
+            out: Out, budget: float = 300.0) -> int:
     """One REA command: MCP first, the `rea` command line if MCP is unavailable."""
-    code = rea_via_mcp(session, cmd, target, outfile, out)
+    code = rea_via_mcp(session, cmd, target, outfile, out, budget)
     if code is not None:
         return code
-    return run_to_file([rea, cmd, target, "--json"], outfile, out, "rea: ")
+    return run_to_file([rea, cmd, target, "--json"], outfile, out, "rea: ", timeout=budget)
 
 
 def hide_jadx_noise(line: str) -> Optional[str]:
@@ -159,18 +191,37 @@ def exposure_summary(doc: Dict[str, Any]) -> str:
                                                for k, v in s.items()) or "no summary")
 
 
-def plan(kind: TargetKind, pom: bool = False, level: str = "deep") -> List[str]:
+# REA steps, in order, per target kind. `standard` runs the cheap ones; `deep` runs all of them.
+STANDARD_STEPS = ("audit", "signature", "package", "hardening")
+BUDGET = {"native-code": 1200, "audit": 300, "signature": 120, "package": 300, "jni": 300, "hardening": 120,
+          "il2cpp": 180, "flutter": 180, "javascript": 600, "fuses": 120}
+
+
+def plan(kind: TargetKind, pom: bool = False, level: str = "deep",
+         feats: Optional[set] = None) -> List[str]:
+    """The REA steps for a target. `feats` (see native.features) decides which optional steps apply."""
+    feats = feats or set()
     steps = ["audit"]
     if kind == TargetKind.ANDROID_APK:
-        steps += ["signature"]
+        steps += ["signature", "package"]
+    if "native" in feats:
+        steps += ["hardening"]
     if level != "deep":
-        return steps
+        return [x for x in steps if x in STANDARD_STEPS]
     if kind == TargetKind.ANDROID_APK:
-        steps += ["package"]
+        steps += ["jni"]
+    if "native" in feats:
+        steps += ["native-code"]
+    if "il2cpp" in feats:
+        steps += ["il2cpp"]
+    if "flutter" in feats:
+        steps += ["flutter"]
     if kind in ANDROID:
         steps += ["decompile"]
         if pom:
             steps += ["dependencies"]
+    if kind == TargetKind.ELECTRON:
+        steps += ["fuses"]
     if kind in (TargetKind.ELECTRON, TargetKind.WEB_JS):
         steps += ["javascript"]
     return steps
@@ -186,7 +237,7 @@ def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False,
     if not rea:
         raise DeepError("REA is not installed. Run `python3 -m area setup` first.")
     pom = find_pom(target) if kind in ANDROID else None
-    steps = plan(kind, pom is not None, level)
+    steps = plan(kind, pom is not None, level, features(target, kind))
     os.makedirs(out_dir, exist_ok=True)
     out("area %s: %s (%s), %d step(s), results in %s" % (
         level, os.path.basename(target), kind.value, len(steps), out_dir))
@@ -227,48 +278,166 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
             entry["skipped"] = True
         log.append(entry)
 
+    evidence: List[Dict[str, Any]] = []
+    policy: Dict[str, Any] = {"exported": None, "components": None}  # from the manifest, when known
+
+    def evidence_id(path: str) -> str:
+        try:
+            return str(_load(path).get("evidence_id") or "")
+        except (OSError, ValueError, AttributeError):
+            return ""
+
+    def rea_step(i: int, name: str, title: str, cmd: str, fname: str, tgt: Optional[str] = None,
+                 label: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Run one REA command under its time budget. Returns the evidence, or None after logging
+        why the step failed or was skipped."""
+        st = step(i, title) if label is None else time.time()
+        f = os.path.join(out_dir, fname)
+        code = run_rea(session, rea, cmd, tgt or target, f, out, BUDGET.get(name, 300))
+        if code == TIMED_OUT:
+            done(label or name, st, False, "ran out of its %ds budget and was cancelled"
+                 % BUDGET.get(name, 300), skipped=True)
+            return None
+        if code != 0:
+            err = rea_error(f)
+            skip = UNAVAILABLE in err
+            done(label or name, st, False, ("REA cannot run it here%s" % err) if skip else
+                 "rea exited %d%s" % (code, err), skipped=skip)
+            return None
+        evidence.append({"step": label or name, "tool": cmd.replace("-", "_"),
+                         "evidence_id": evidence_id(f), "file": os.path.basename(f)})
+        return _load(f)
+
     for i, name in enumerate(steps, 1):
         if name == "audit":
             st = step(i, "REA release-exposure audit (what static analysis of the artifact recovers)")
-            f = os.path.join(out_dir, "rea-audit-release-exposure.json")
-            code = run_rea(session, rea, "audit-release-exposure", target, f, out)
-            if code != 0:
-                done(name, st, False, "rea exited %d" % code)
+            doc = rea_step(i, name, "", "audit-release-exposure", "rea-audit-release-exposure.json",
+                           label=name)
+            if doc is None:
                 continue
-            doc = _load(f)
             found = exposure_findings(doc)
             findings += found
             done(name, st, True, "%s; %d exposed" % (exposure_summary(doc), len(found)))
         elif name == "signature":
             st = step(i, "REA inspect-apk-signature (signing schemes and certificate)")
-            f = os.path.join(out_dir, "rea-inspect-apk-signature.json")
-            code = run_rea(session, rea, "inspect-apk-signature", target, f, out)
-            if code != 0:
-                done(name, st, False, "rea exited %d%s" % (code, rea_error(f)))
+            doc = rea_step(i, name, "", "inspect-apk-signature", "rea-inspect-apk-signature.json",
+                           label=name)
+            if doc is None:
                 continue
-            found = signature_findings(_load(f))
+            found = signature_findings(doc)
             findings += found
-            done(name, st, True, "%d signing finding(s); evidence in %s" % (
-                len(found), os.path.basename(f)))
+            done(name, st, True, "%d signing finding(s)" % len(found))
         elif name == "package":
-            st = step(i, "REA inspect-android-package (evidence saved, not interpreted yet)")
-            f = os.path.join(out_dir, "rea-inspect-android-package.json")
+            st = step(i, "REA inspect-android-package (SDK levels, permissions, components)")
             if not jadx_mcp_jar():
                 done(name, st, False, "needs the jadx-headless-mcp JAR. Run `python3 -m area setup`",
                      skipped=True)
                 continue
-            code = run_rea(session, rea, "inspect-android-package", target, f, out)
-            if code != 0 and UNAVAILABLE in rea_error(f):
-                done(name, st, False, "REA cannot run it here%s" % rea_error(f), skipped=True)
-            else:
-                done(name, st, code == 0, "evidence in %s" % os.path.basename(f) if code == 0
-                     else "rea exited %d%s" % (code, rea_error(f)))
+            doc = rea_step(i, name, "", "inspect-android-package", "rea-inspect-android-package.json",
+                           label=name)
+            if doc is None:
+                continue
+            found = package_findings(doc)
+            findings += found
+            policy["exported"], policy["components"] = components_from_package(doc)
+            n = doc.get("normalized_result", {})
+            done(name, st, True, "minSdk %s, targetSdk %s, %d permission(s); %d finding(s)" % (
+                n.get("min_sdk"), n.get("target_sdk"), len(n.get("permissions") or []), len(found)))
+        elif name == "hardening":
+            st = step(i, "REA inspect-binary-hardening on each native binary")
+            libs = extract_native(target, kind, os.path.join(out_dir, "native"))
+            if not libs:
+                done(name, st, True, "no native binaries in the target")
+                continue
+            results: List[Tuple[str, Dict[str, Any]]] = []
+            for j, (lname, lpath) in enumerate(libs):
+                doc = rea_step(i, name, "", "inspect-binary-hardening",
+                               "rea-hardening-%02d.json" % j, tgt=lpath, label="%s:%s" % (name, lname))
+                if doc is not None:
+                    results.append((lname, doc))
+            found = hardening_findings(results)
+            findings += found
+            done(name, st, bool(results), "%d of %d binaries inspected; %d finding(s)" % (
+                len(results), len(libs), len(found)), skipped=not results)
+        elif name == "native-code":
+            st = step(i, "REA decompile of native binaries (pseudo code), then area's native rules")
+            if session is None:
+                done(name, st, False, "needs the MCP session, which is not available", skipped=True)
+                continue
+            libs = extract_native(target, kind, os.path.join(out_dir, "native"))
+            libs = sorted(libs, key=lambda x: -os.path.getsize(x[1]))[:NATIVE_LIMIT]
+            funcs: Dict[str, str] = {}
+            reason = ""
+            for lname, lpath in libs:
+                outdir = os.path.join(out_dir, "native-code", "%s" % os.path.basename(lpath))
+                os.makedirs(outdir, exist_ok=True)
+                try:
+                    session.call("open-binary", {"path": os.path.abspath(lpath)}, 300)
+                    session.call("decompile-all", {"output_directory": os.path.abspath(outdir)},
+                                 BUDGET["native-code"])
+                except McpTimeout:
+                    reason = "ran out of its time budget on %s" % lname
+                    break
+                except McpError as e:
+                    reason = "REA cannot decompile here (%s)" % str(e)[:160]
+                    break
+                finally:
+                    try:
+                        session.call("close-binary", {}, 60)
+                    except McpError:
+                        pass
+                funcs.update(read_pseudocode(outdir, lname))
+            if not funcs:
+                done(name, st, False, reason or "no pseudo code came back", skipped=True)
+                continue
+            found = analyze_pseudocode(funcs)
+            findings += found
+            done(name, st, True, "%d function(s) from %d binar%s; %d finding(s)%s" % (
+                len(funcs), len(libs), "y" if len(libs) == 1 else "ies", len(found),
+                "; " + reason if reason else ""))
+        elif name == "jni":
+            st = step(i, "REA inspect-android-jni-bindings (Java native methods and their exports)")
+            doc = rea_step(i, name, "", "inspect-android-jni-bindings",
+                           "rea-inspect-android-jni-bindings.json", label=name)
+            if doc is None:
+                continue
+            counts = (doc.get("normalized_result", {}).get("summary") or {}).get("counts") or {}
+            done(name, st, True, "%s native declaration(s), %s matched, %s unmatched; evidence saved" % (
+                counts.get("declarations", 0), counts.get("matched", 0), counts.get("unmatched", 0)))
+        elif name == "il2cpp":
+            info = find_entry(target, kind, r"(^|/)global-metadata\.dat$")
+            if info is None:
+                continue
+            st = step(i, "REA inspect-il2cpp-metadata (Unity)")
+            mp = extract_entry(target, info, os.path.join(out_dir, "native"), "global-metadata.dat")
+            doc = rea_step(i, name, "", "inspect-il2cpp-metadata", "rea-il2cpp-metadata.json",
+                           tgt=mp, label=name) if mp else None
+            if doc is None:
+                continue
+            found = il2cpp_findings(doc, info.filename)
+            findings += found
+            done(name, st, True, "%d finding(s)" % len(found))
+        elif name == "flutter":
+            if find_entry(target, kind, r"(^|/)libflutter\.so$") is None:
+                continue
+            st = step(i, "REA identify-flutter-build (Dart snapshot)")
+            doc = rea_step(i, name, "", "identify-flutter-build", "rea-flutter-build.json", label=name)
+            if doc is None:
+                continue
+            done(name, st, True, "Flutter app; evidence saved, not interpreted yet")
+        elif name == "fuses":
+            st = step(i, "REA inspect-electron-fuses")
+            doc = rea_step(i, name, "", "inspect-electron-fuses", "rea-electron-fuses.json", label=name)
+            if doc is None:
+                continue
+            done(name, st, True, "evidence saved, not interpreted yet")
         elif name == "javascript":
             st = step(i, "REA analyze-javascript-application (evidence saved, not interpreted yet)")
-            f = os.path.join(out_dir, "rea-analyze-javascript-application.json")
-            code = run_rea(session, rea, "analyze-javascript-application", target, f, out)
-            done(name, st, code == 0, "evidence in %s" % os.path.basename(f) if code == 0
-                 else "rea exited %d" % code)
+            doc = rea_step(i, name, "", "analyze-javascript-application",
+                           "rea-analyze-javascript-application.json", label=name)
+            if doc is None:
+                continue
+            done(name, st, True, "evidence in rea-analyze-javascript-application.json")
         elif name == "dependencies":
             st = step(i, "Declared dependencies from %s" % os.path.basename(pom or ""))
             try:
@@ -316,7 +485,9 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
             code = run_streamed([jadx, "-d", jdir, "--no-res", "--log-level", "INFO", target], out,
                                 "jadx: ", tool_env(), hide=hide_jadx_noise)
             try:
-                res = analyze_sources(jdir, inventory=kind != TargetKind.ANDROID_AAR)
+                res = analyze_sources(jdir, inventory=kind != TargetKind.ANDROID_AAR,
+                                  library=kind == TargetKind.ANDROID_AAR,
+                                  exported=policy["exported"], components=policy["components"])
             except ValueError as e:
                 done(name, st, False, "jadx exit %d, %s" % (code, e))
                 continue
@@ -334,7 +505,9 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
             % os.path.splitext(os.path.basename(target))[0])
 
     payload = {"findings": findings, "verdicts": verdicts, "coverage": sorted(set(coverage)),
-               "steps": log, "target_kind": kind.value}
+               "steps": log, "target_kind": kind.value,
+               "rea": {"version": session.server_version if session else "", "via":
+                       "mcp" if session else "cli"}, "evidence": evidence}
     path = os.path.join(out_dir, "rea-findings.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)

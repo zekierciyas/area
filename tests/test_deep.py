@@ -318,10 +318,15 @@ class DeepUnitTests(unittest.TestCase):
         self.assertEqual(deep.plan(TargetKind.ANDROID_AAR), ["audit", "decompile"])
         self.assertEqual(deep.plan(TargetKind.ANDROID_AAR, pom=True),
                          ["audit", "decompile", "dependencies"])
-        self.assertEqual(deep.plan(TargetKind.ELECTRON, pom=True), ["audit", "javascript"])
+        self.assertEqual(deep.plan(TargetKind.ELECTRON, pom=True), ["audit", "fuses", "javascript"])
         self.assertEqual(deep.plan(TargetKind.ANDROID_APK),
-                         ["audit", "signature", "package", "decompile"])
-        self.assertEqual(deep.plan(TargetKind.ELECTRON), ["audit", "javascript"])
+                         ["audit", "signature", "package", "jni", "decompile"])
+        self.assertEqual(deep.plan(TargetKind.ANDROID_APK, feats={"native", "il2cpp", "flutter"}),
+                         ["audit", "signature", "package", "hardening", "jni", "native-code", "il2cpp",
+                          "flutter", "decompile"])
+        self.assertEqual(deep.plan(TargetKind.ANDROID_APK, level="standard", feats={"native"}),
+                         ["audit", "signature", "package", "hardening"])
+        self.assertEqual(deep.plan(TargetKind.ELECTRON), ["audit", "fuses", "javascript"])
         self.assertEqual(deep.plan(TargetKind.DOTNET), ["audit"])
 
 
@@ -546,8 +551,9 @@ class ApkSigningStepTests(unittest.TestCase):
             return [json.loads(x) for x in f]
 
     def test_plan_has_the_signature_step_on_every_level_for_an_apk(self):
-        self.assertEqual(deep.plan(TargetKind.ANDROID_APK, level="standard"), ["audit", "signature"])
-        self.assertEqual(deep.plan(TargetKind.ANDROID_APK), ["audit", "signature", "package",
+        self.assertEqual(deep.plan(TargetKind.ANDROID_APK, level="standard"),
+                         ["audit", "signature", "package"])
+        self.assertEqual(deep.plan(TargetKind.ANDROID_APK), ["audit", "signature", "package", "jni",
                                                              "decompile"])
         self.assertEqual(deep.plan(TargetKind.ANDROID_AAR, level="standard"), ["audit"])
 

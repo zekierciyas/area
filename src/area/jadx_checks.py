@@ -86,12 +86,6 @@ RULES: List[Tuple[str, str, "re.Pattern[str]", str, str, str, str, str, float, s
      "MD5 and SHA-1 are broken for integrity and signatures.",
      "Use SHA-256 or stronger unless a protocol requires the weak one.",
      "MASVS-CRYPTO-1", 0.6, "S"),
-    ("REA-CRY-003", "Key material is written into the code",
-     re.compile(r'new SecretKeySpec\("[^"]{8,}"\.getBytes|IvParameterSpec\(new byte\[\]\s*\{'),
-     "high", "secrets",
-     "A key or IV in code can be read by anyone who decompiles the app.",
-     "Derive keys at runtime or keep them in the Keystore. Use a random IV per message.",
-     "MASVS-CRYPTO-2", 0.8, "M"),
     ("REA-WEB-001", "WebView allows file access from file URLs",
      re.compile(r"setAllow(?:Universal|File)AccessFromFileURLs\(true\)"),
      "high", "exposure",
@@ -211,7 +205,8 @@ def _inventory(sources: List[Tuple[str, str]]) -> List[Dict[str, Any]]:
              "attacker_effort": "hours", "effort": "M", "confidence": 0.9}]
 
 
-def analyze_sources(root: str, inventory: bool = True) -> Dict[str, Any]:
+def analyze_sources(root: str, inventory: bool = True, library: bool = False, exported=None,
+                    components=None) -> Dict[str, Any]:
     """Run every check on a JADX output directory and return a REA findings payload.
 
     `inventory` adds the embedded-package list. Leave it off for a library (AAR): its dependencies
@@ -219,6 +214,11 @@ def analyze_sources(root: str, inventory: bool = True) -> Dict[str, Any]:
     sources = read_sources(root)
     if not sources:
         raise ValueError("no decompiled .java files under %s" % root)
-    findings = _scan_rules(sources) + (_inventory(sources) if inventory else [])
+    from .code.index import Index
+    from .code.rules import analyze
+
+    findings = _scan_rules(sources) + analyze(Index.load(root), library=library, exported=exported,
+                                                  components=components)
+    findings += _inventory(sources) if inventory else []
     verdicts = _pinning_verdict(sources) + _root_verdict(sources) + _tamper_verdict(sources)
     return {"findings": findings, "verdicts": verdicts, "files_scanned": len(sources)}

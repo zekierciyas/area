@@ -30,10 +30,12 @@ PLAYBOOK: Dict[TargetKind, List[Task]] = {
            "references.", "Original class and method names, reflection or string-decrypting "
            "helpers, and whether licensing, auth or crypto logic sits in readable code."),
         _t("and-signature", "anti_tamper", "Check how the APK is signed.",
-           "REA inspect_apk_signature (static).",
+           "Done by area itself (standard and deep): REA inspect_apk_signature, findings REA-SIG-*. "
+           "Review them, then look at how the app itself verifies its signature.",
            "v1-only signing, debug certificates, weak keys, missing v2/v3 signers."),
         _t("and-native", "exposure", "Inspect native libraries under lib/.",
-           "REA binary hardening and native analysis on each .so.",
+           "Hardening and symbols are done by area itself (REA inspect_binary_hardening, findings "
+           "REA-NAT-*, JNI bindings in deep). Decompile the exported functions with REA for the logic.",
            "Missing NX/RELRO/PIE-style hardening, exported JNI entry points that expose logic, "
            "unstripped symbols."),
         _t("and-resilience", "anti_debug", "Find root, debugger and hook checks and see if they "

@@ -124,3 +124,27 @@ class DocsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReaToolsDocTests(unittest.TestCase):
+    """docs/rea-tools.md lists REA's real tools (made by scripts/rea_tools.py). Every REA command that
+    area's code or playbook names must be in it, so a renamed or removed REA tool is caught offline."""
+
+    def test_every_rea_command_area_calls_exists(self):
+        import glob
+        import re
+
+        root = os.path.join(os.path.dirname(__file__), "..")
+        with open(os.path.join(root, "docs", "rea-tools.md"), encoding="utf-8") as f:
+            doc = f.read()
+        listed = set(re.findall(r"^\| `([a-z0-9_]+)` \|", doc, re.M))
+        self.assertGreater(len(listed), 200)
+        src = ""
+        for fp in glob.glob(os.path.join(root, "src", "area", "*.py")):
+            with open(fp, encoding="utf-8") as f:
+                src += f.read()
+        used = set(m.replace("-", "_") for m in re.findall(
+            r'"((?:inspect|audit|identify|analyze|decode)-[a-z0-9-]+)"', src))
+        used.discard("audit_masking")  # area's own command, not REA's
+        self.assertTrue({"inspect_binary_hardening", "inspect_apk_signature"} <= used)
+        self.assertEqual(sorted(used - listed), [])

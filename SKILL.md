@@ -32,7 +32,7 @@ Use `area` if `area doctor` shows the command on the PATH. Otherwise run `python
 | `area findings <scan.json>` | List and filter findings (`--severity`, `--category`, `--masvs`, `--sort`). |
 | `area explain <RULE-ID or command>` | A rule or command in plain words: why it matters, how it is abused, how to fix it. |
 | `area fix <scan.json> [id]` | Findings by priority, or the fix for one. |
-| `area report <scan.json> -f pdf\|html\|md\|docx\|json\|sarif` | Build the report. `--audience developer\|executive`, `--print` for a light PDF cover. |
+| `area report <scan.json> -f pdf\|html\|md\|docx\|json\|sarif` | Build the report. `--audience developer\|executive\|reviewer`, `--print` for a light PDF cover. |
 | `area verify <old.json> <new build>` | After a rebuild, check that fixed findings are gone. |
 | `area diff <old> <new>` | Both scores, fixed, new and still-open findings. |
 | `area baseline create\|apply` | Accept known risks with a reason and an expiry. |
@@ -105,3 +105,17 @@ Use verdicts to confirm, refute or add context to built-in heuristic findings. A
 - Report weaknesses and fixes, not exploitation steps.
 - State what was not analyzed.
 - Scoring is deterministic: same input, same score.
+
+## The reviewer report and reviewer notes
+
+After a `deep` scan, build the full review: `python3 -m area report <scan.json> -f pdf -o review.pdf --audience reviewer` (also `md`, `html`, `docx`). It has twelve fixed sections: executive summary, scope and method (with every skipped or failed step), attack surface map, findings by severity, flow findings with the numbered path, attack chains, RE resistance review, dependencies and SDKs, low-likelihood and possible items, refuted false positives, what needs a device or server, and the MASVS matrix with an evidence index. SARIF carries flows as `codeFlows`.
+
+You may add your own reading as `reviewer_notes` in a findings file and run `python3 -m area import <scan.json> notes.json -o <merged.json>`:
+
+```json
+{"reviewer_notes": [
+  {"section": "summary", "text": "One or two sentences.", "evidence": ["<evidence id or finding id>"]},
+  {"section": "finding", "finding": "REA-FLOW-001", "text": "Why it matters here.", "evidence": ["REA-FLOW-001"]}]}
+```
+
+Rules: every note cites at least one evidence id (the 16 character id in the report's evidence index, or a finding id) that exists in the scan. Notes without a citation, or citing something unknown, are rejected and printed. Say only what the evidence shows. Do not repeat the finding text, and do not raise or lower severity in a note.

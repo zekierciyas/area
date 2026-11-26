@@ -347,6 +347,33 @@ CATALOG: Dict[str, Dict[str, str]] = {
         "Pin exact versions and update them on purpose.", "Reads version ranges, +, SNAPSHOT in the POM."),
 }
 
+def _add_native() -> None:
+    from .native_checks import RULES
+
+    for _, ident, title, category, sev, why, fix in RULES.values():
+        CATALOG[ident] = _e(title, sev, category, why, "An attacker who finds a memory bug or reads the "
+                            "binary has an easier job.", fix,
+                            "Read from REA's inspect-binary-hardening. A missing sign can mean the binary "
+                            "is stripped or static.")
+    src = "Read from REA's inspect-android-package."
+    CATALOG["REA-PKG-001"] = _e("App still supports Android below 7.0", "medium", "anti_tamper",
+        "Old devices accept v1-only signatures, trust user CAs and allow cleartext by default.",
+        "Attack through the weakest supported device.", "Raise minSdkVersion to 24 or higher.", src)
+    CATALOG["REA-PKG-002"] = _e("Target SDK is old", "medium", "exposure",
+        "Platform protections that depend on targetSdkVersion stay off.",
+        "Use behavior the newer platform would block.", "Raise targetSdkVersion and fix the changes.", src)
+    CATALOG["REA-PKG-003"] = _e("App requests the draw-over-other-apps permission", "medium", "exposure",
+        "An overlay can cover another app's screen.", "Tapjacking or a phishing screen.",
+        "Remove SYSTEM_ALERT_WINDOW unless it is needed.", src)
+    CATALOG["REA-PKG-004"] = _e("App requests high-risk permissions", "low", "exposure",
+        "Broad permissions are inherited by anyone who compromises the app.",
+        "A compromised app reads SMS or installs packages.", "Request only what a feature needs.", src)
+    CATALOG["REA-UNITY-001"] = _e("Unity IL2CPP metadata is readable", "medium", "obfuscation",
+        "global-metadata.dat holds type, method and string names.",
+        "Public tools rebuild a readable project from it.",
+        "Encrypt or obfuscate the metadata file.", "Read from REA's inspect-il2cpp-metadata.")
+
+
 PREFIX = {
     "REA-VULN-": _e("A dependency has known vulnerabilities", "high to low", "third_party",
         "A dependency that ships with this library is in a version range with published vulnerabilities.",
@@ -358,6 +385,62 @@ PREFIX = {
         "symbol file).", "An attacker reads what the artifact gives away.",
         "Remove the item from the shipped artifact.", "REA's audit-release-exposure reported it as exposed."),
 }
+
+
+_add_native()
+
+
+def _add_code_rules() -> None:
+    from .code.rules import ALL_RULES
+
+    for r in ALL_RULES:
+        CATALOG[r.id] = _e(r.title, r.severity, r.category, r.impact,
+                           "An attacker who reads the code or the app's traffic uses it.", r.fix,
+                           r.limits or "Pattern check on JADX-decompiled sources (area deep).")
+    CATALOG["AREA-MANIFEST-006"] = _e("Task hijacking surface (allowTaskReparenting)", "medium", "exposure",
+        "An activity that may move to another task can be pulled under a malicious app's task.",
+        "A malicious app shows its own screen in place of the real one.",
+        "Remove allowTaskReparenting and set taskAffinity to an empty string.",
+        "Manifest attributes only.")
+    CATALOG["AREA-NET-002"] = _e("User-installed certificate authorities are trusted", "medium", "network",
+        "A certificate the user or malware installed can intercept the app's TLS traffic.",
+        "A proxy reads and changes the API traffic.",
+        "Trust only system CAs and pin the server key.", "Network security config only.")
+    CATALOG["AREA-SECRET-007"] = _e("Keystore file shipped in the app", "high", "secrets",
+        "A key store holds private keys or certificates and its password is easy to find.",
+        "Open the key store and reuse the keys.", "Remove key stores from the app.",
+        "File name only. A public certificate store looks the same.")
+    CATALOG["AREA-OBF-002"] = _e("Source file names are kept in the code", "low", "obfuscation",
+        "Every class keeps the name of the file it came from.", "Names speed up reverse engineering.",
+        "Strip the SourceFile attribute in release builds.", "Reads the dex class table.")
+
+
+_add_code_rules()
+
+
+def _add_chains_and_native() -> None:
+    from .chains import _chain_defs
+
+    for d in _chain_defs():
+        CATALOG[d["id"]] = _e(d["title"], "high", d["cat"], d["impact"],
+                              "An attacker uses the parts together.", d["fix"],
+                              "Built from other findings. As certain as its weakest member.")
+    nat = {
+        "REA-NATIVE-001": ("Native code calls an unbounded string function", "medium", "exposure"),
+        "REA-NATIVE-002": ("Native code runs a command built at run time", "high", "exposure"),
+        "REA-NATIVE-003": ("Native code encrypts with a constant key", "high", "secrets"),
+        "REA-NATIVE-004": ("Native code uses weak cryptography", "medium", "secrets"),
+        "REA-NATIVE-005": ("Native code switches TLS certificate checks off", "high", "network"),
+        "REA-NATIVE-006": ("Native code passes a variable as a format string", "low", "exposure"),
+        "REA-NATIVE-007": ("Native debugger or jailbreak check only returns a value", "low", "anti_debug"),
+    }
+    for ident, (title, sev, cat) in nat.items():
+        CATALOG[ident] = _e(title, sev, cat, "See the finding.", "An attacker who reads or feeds the native "
+                            "code uses it.", "See the finding.",
+                            "Pattern check on pseudo code from REA's decompiler.")
+
+
+_add_chains_and_native()
 
 
 def lookup(rule_id: str) -> Optional[Dict[str, str]]:

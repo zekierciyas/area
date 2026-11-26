@@ -41,19 +41,97 @@ It prints each step as it runs, the tool's own progress lines, hidden-line count
 (JADX prints thousands of warnings for obfuscated code), and a heartbeat when a step is quiet. REA's
 JSON output is saved in the results folder. The result is `rea-findings.json`.
 
-| Target | Steps |
+| Target | Steps (`standard` runs those marked S, `deep` runs all) |
 |---|---|
-| APK | REA release-exposure audit, REA APK signature (turned into `REA-SIG-*` findings), REA Android package inspection (evidence saved, not interpreted yet), JADX decompile and code checks |
-| APK (note) | `inspect-android-package` needs the jadx-headless-mcp JAR that `area setup` installs. Without it the step is reported as `skipped`, not `failed` |
-| AAR, AAB | REA release-exposure audit, JADX decompile and code checks, and the declared dependencies when a `.pom` with the same name sits next to the AAR. REA's Android commands take a standalone APK, so they are skipped |
-| Electron, JavaScript | REA release-exposure audit, REA JavaScript application analysis (evidence saved, not interpreted yet) |
-| Other | REA release-exposure audit |
+| APK | S: release-exposure audit, APK signature (`REA-SIG-*`), Android package: SDK levels and permissions (`REA-PKG-*`), native hardening of every `.so` (`REA-NAT-*`). Deep also: JNI bindings (evidence), Unity IL2CPP metadata and Flutter build when present, JADX decompile and code checks |
+| AAR, AAB | S: release-exposure audit, native hardening when the library holds `.so` files. Deep also: JADX decompile and code checks, and the declared dependencies when a `.pom` with the same name sits next to the AAR. REA's Android commands take a standalone APK, so they are skipped |
+| IPA | S: release-exposure audit, hardening of the main executable, frameworks and dylibs (Mach-O) |
+| dylib, .NET | S: release-exposure audit, hardening of the binary itself (Mach-O, PE or ELF) |
+| Electron | S: release-exposure audit. Deep also: Electron fuses (evidence), JavaScript application analysis (evidence) |
+| JavaScript | S: release-exposure audit. Deep also: JavaScript application analysis (evidence) |
 
-The JADX code checks look for: hostname verification that always succeeds, trust managers that accept
-every certificate, WebView TLS errors that are ignored, ECB mode, weak hashes, key material in code,
-WebView file access, sensitive values in logs. They also give verdicts on built-in findings: whether
-certificate pinning exists in the decompiled code, whether the root check is ever called, and whether
-a signature or integrity API is referenced. These are pattern checks on decompiled code, so their verdicts have the `pattern` basis.
+"Evidence" steps save REA's result and do not make findings yet. Every saved result keeps its REA
+evidence id, and `rea-findings.json` records the REA version, whether MCP or the command line was used, and
+a list `evidence` of (step, tool, evidence id, file), so a finding can be traced to the exact REA call.
+Every REA call has a time budget (for example 300 s for the audit, 120 s per binary). A call that runs out
+is cancelled and the step is `skipped` with the reason; the scan goes on.
+
+REA offers 263 tools. [rea-tools.md](rea-tools.md) lists them, marks which need only a path and which
+area calls today. Regenerate it with `PYTHONPATH=src python3 scripts/rea_tools.py --markdown > docs/rea-tools.md`.
+
+The JADX step runs area's code analysis engine (`src/area/code`, standard library only) on the decompiled Java.
+It parses classes, methods, fields and call sites (with file and line), builds a call graph, and runs 35
+rules plus the older regex rules. The rules cover:
+
+- crypto: ECB, constant or zero IV and GCM nonce, `java.util.Random` for secrets, constant-seeded
+  `SecureRandom`, RSA PKCS#1 v1.5, weak ciphers and KDF iteration counts, MD5 and SHA-1, keys in code
+  (also as constant arrays), keys from device ids, XOR-hidden constants, secrets hidden by Base64 or by
+  joining constants, non-constant-time MAC compares;
+- network: trust-all and hostname verifiers, WebView TLS errors, old TLS, keys in URLs, mixed content,
+  local servers on every interface;
+- WebView and platform: file access from file URLs, JavaScript bridges, URLs from intents, WebView
+  debugging, mutable PendingIntents, intent redirection, implicit broadcasts with secrets, provider path
+  traversal, Zip Slip;
+- storage: secrets in preferences, world-readable files, external storage, clipboard, missing
+  `FLAG_SECURE`, password fields without no-suggestion flags;
+- logic: hard-coded test credentials, JWT `alg none`, PINs and one-time codes checked on the device,
+  premium flags kept on the device, classes loaded by plain name.
+
+Each finding names the method it is in. Rules say what they judged from. A finding in library code
+(androidx, okhttp, ...) is rated one step lower. Rules that read names (OTP, PIN, premium, isRooted) miss
+obfuscated code.
+
+### Flow analysis
+
+`REA-FLOW-*` findings come from a taint analysis (`src/area/code/flow.py`). It follows a value from where it
+enters the code to where it is used, across assignments, string building, calls and the call graph, and
+lists every step with file, line and code (the `flow` field of the finding):
+
+- Sources: intent extras and data, deep links, URI parameters, provider and JavaScript bridge arguments,
+  network input; and secrets (a token or password in a variable, or the result of `login()`).
+- Sinks for outside data: a WebView load, starting an Intent taken from extras, a file path, SQL text, a
+  command or a class load. Sinks for secrets: the log, plain preferences, the clipboard, an implicit
+  broadcast, a URL.
+- Each method gets a summary (which parameters reach which sinks, what it returns), computed over the call
+  graph in a few rounds, so a path through several methods is found.
+- A check on the path (a host or scheme check, a canonical path check, an allow-list, a placeholder in SQL)
+  removes the flow. Calls that reduce a value to a number or a flag (`length`, `equals`, `parseInt`, ...) and
+  calls that encrypt or hash a secret end it.
+- When the manifest evidence is known (`standard` and `deep` on an APK), only components that are exported
+  without a permission count as entry points. A flow found in a helper that no entry point reaches is rated
+  lower. A proven flow replaces the one-method rule that suspects the same line.
+
+Calls are matched by name, argument count and the declared type of the receiver. Obfuscated code reuses short
+names everywhere, so a call that cannot be narrowed to a few methods is not followed. Not followed:
+reflection, callbacks and lambdas with captured variables. A path shows what the code can do, not that an
+attacker can reach it.
+
+`REA-LOGIC-*` findings read how checks behave: a root, debugger or integrity check whose result is dropped or
+only logged, and a security check that answers "valid" when an exception happens. `REA-COV-001` lists classes
+JADX could not decompile fully, so a missing finding there is not a clean result.
+
+### Attack chains
+
+After every import area builds `REA-CHAIN-*` findings from the whole list: for example debuggable plus
+backups, an exported provider plus a path traversal in the same class, a link that opens an attacker page in
+a WebView, weak transport plus no pinning, a debug certificate plus no integrity check. A chain lists its
+members (the `chain` field) and the gain for an attacker. It adds no evidence and is scored through its
+members. A baseline entry for a member removes the chain.
+
+### Native code
+
+At `deep`, for targets with native binaries, area asks REA to decompile the three largest binaries
+(`open_binary`, then `decompile_all`, then `close_binary`) and reads the pseudo C with `REA-NATIVE-*` rules:
+unbounded string functions, `system()` with a variable, constant keys, weak crypto, disabled TLS checks,
+variable format strings, and a debugger or jailbreak check that nothing acts on. REA needs a decompiler
+provider (Ghidra, Hopper or another) for this. Without one the step is `skipped` with the reason. The rules
+are tested on pseudo code written in the style those tools produce, not on real REA output: no provider is
+installed where they were written.
+
+The step also gives verdicts on built-in findings: whether certificate pinning exists in the decompiled
+code, whether the root check is ever called, and whether a signature or integrity API is referenced.
+These are pattern checks on decompiled code, so their verdicts have the `pattern` basis. The engine
+does not follow values across methods yet; that is phase 13 (flow analysis).
 
 An AAR does not bundle its dependencies. They are declared in the `.pom` published with the release,
 so the dependency step lists them with versions (`REA-SDK-001`, informational, no vulnerability data)
@@ -141,3 +219,39 @@ raises the coverage figure. Categories of imported findings are added automatica
 
 `area verify` can recheck built-in findings only. REA findings show up under "Needs a REA recheck":
 run the matching playbook task again.
+
+## Finding model, schema version 3
+
+Every finding carries what a reviewer needs to judge it, filled by `src/area/enrich.py`:
+
+- `basis`: what the claim rests on: `manifest`, `metadata`, `signature` (a known key format), `decompiled`,
+  `flow`, `native`, `pattern` or `chain`.
+- `confidence`: the rule's value, held down by what one signal of that basis can prove
+  (pattern 0.7, native 0.6, decompiled 0.8, flow 0.9, exact reads 1.0), plus 0.1 for each
+  independent corroborating finding (up to two). A REA confirmation raises the cap.
+- `tier`: `confirmed` (0.8 or more), `likely`, or `possible` (below 0.5, or a low-likelihood pattern
+  rated low). `possible` findings are listed and never change the score.
+- `cwe`, `likelihood`, `preconditions`, `attacker_scenario`, `dynamic_check`, `needs_manual_verification`.
+- `fix.before` and `fix.lang` next to `fix.code` (the after).
+
+Enrichment is deterministic and running it again changes nothing. A REA payload may set `cwe`,
+`likelihood`, `preconditions`, `attacker_scenario`, `dynamic_check` and `needs_manual_verification`;
+area keeps them and computes the rest.
+
+## The reviewer report
+
+`area report <scan.json> -f md|html|pdf|docx|sarif --audience reviewer` builds the full review from a deep
+scan (`src/area/report/full.py`). Sections: 1 executive summary, 2 scope and method, 3 attack surface
+map, 4 findings by severity, 5 flow findings, 6 attack chains, 7 RE resistance review, 8 dependency and SDK
+review, 9 low-likelihood and possible items, 10 refuted false positives, 11 what needs a device or a
+server, 12 MASVS coverage and appendices (evidence index, reproduction commands).
+
+The scan JSON carries what the report needs: `method` (level, REA steps with result and note, REA version),
+`surface` (`src/area/surface.py`: exported components, deep links, permissions, native libraries, network
+hosts, SDKs, WebView and local server use; Android only) and `reviewer_notes`. A skipped or failed step is
+named in section 2 as something the result does not cover.
+
+Reviewer notes are validated on import: 10 to 800 characters, masked, at most 40, and each cites an
+evidence id or finding id that exists in the scan, or it is rejected. Importing the same notes twice adds
+nothing. SARIF output carries flows as `codeFlows` and CWE ids as tags.
+

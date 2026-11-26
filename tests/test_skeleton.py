@@ -81,13 +81,13 @@ class ScanTests(unittest.TestCase):
         for r in (a, b):
             r["provenance"].pop("scan_timestamp")
         self.assertEqual(a, b)
-        self.assertEqual(a["schema_version"], 2)
+        self.assertEqual(a["schema_version"], 3)
         self.assertEqual(a["provenance"]["kind"], "android_apk")
 
     def test_cli_writes_json(self):
         out = os.path.join(self.d, "o.json")
         self.assertEqual(main(["scan", self.f, "--authorized", "-o", out]), 0)
-        self.assertEqual(json.load(open(out))["schema_version"], 2)
+        self.assertEqual(json.load(open(out))["schema_version"], 3)
 
     def test_unreadable_target_exits_2(self):
         bad = os.path.join(self.d, "bad.apk")

@@ -228,7 +228,8 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
         elif bg.payload is not None:
             scan, rep = import_rea(scan, bg.payload)
             rea_ran = True
-            rea_steps = [{"audit": "release-exposure audit", "signature": "APK signature"}.get(
+            rea_steps = [{"audit": "release-exposure audit", "signature": "APK signature",
+                          "package": "APK package", "hardening": "native hardening"}.get(
                 st["step"], st["step"]) for st in bg.payload.get("steps", []) if not st.get("skipped")]
             for st in bg.payload.get("steps", []):
                 t.info("REA %s: %s%s" % (st["step"], "skipped, " if st.get("skipped") else
@@ -236,6 +237,8 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
             for line in rep.summary().splitlines():
                 t.info(line)
 
+    if isinstance(scan.get("method"), dict):
+        scan["method"]["level"] = level
     if args.baseline:
         try:
             scan = _apply(scan, args.baseline, t)

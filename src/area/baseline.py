@@ -99,6 +99,12 @@ def apply_baseline(scan: Dict[str, Any], baseline: Dict[str, Any],
                 "accepted_on": e["accepted_on"], "expires": e.get("expires") or ""})
         else:
             kept.append(f)
+    # an attack chain with an accepted member is accepted with it: the risk was taken knowingly
+    accepted_ids = {a["id"] for a in result.accepted}
+    for f in list(kept):
+        if f.chain and set(f.chain) & accepted_ids:
+            kept.remove(f)
+            notes.append("chain %s left out: it includes an accepted finding" % f.id)
     result.findings = kept
     stale = [k[0] for k in active if not any(a["id"] == k[0] for a in result.accepted)]
     for ident in sorted(set(stale)):

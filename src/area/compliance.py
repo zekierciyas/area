@@ -58,6 +58,19 @@ RULE_CONTROLS: Dict[str, List[str]] = {
     "AREA-DEBUG-001": [R1, R4],
     "AREA-TAMPER-001": [R2, R1],
     **{"REA-SIG-00%d" % i: [R2] for i in range(1, 6)},
+    "REA-PKG-001": ["MASVS-CODE-1"],
+    "REA-PKG-002": ["MASVS-CODE-1"],
+    "REA-PKG-003": ["MASVS-PLATFORM-3"],
+    "REA-PKG-004": ["MASVS-PRIVACY-1"],
+    "REA-NAT-001": ["MASVS-CODE-4"],
+    "REA-NAT-002": ["MASVS-CODE-4"],
+    "REA-NAT-003": ["MASVS-CODE-4"],
+    "REA-NAT-004": ["MASVS-CODE-4"],
+    "REA-NAT-005": [R3],
+    "REA-NAT-006": ["MASVS-CODE-4"],
+    "REA-NAT-007": ["MASVS-CODE-4"],
+    "REA-NAT-008": [R2],
+    "REA-UNITY-001": [R3],
     "AREA-NET-001": ["MASVS-NETWORK-2"],
     "IOS-001": [R4], "IOS-002": ["MASVS-NETWORK-1"], "IOS-003": ["MASVS-STORAGE-1"],
     "IOS-004": ["MASVS-PLATFORM-1"],
@@ -72,7 +85,29 @@ RULE_CONTROLS: Dict[str, List[str]] = {
     "AREA-ELEC-011": [R4], "AREA-ELEC-012": [R4], "AREA-ELEC-013": [R2], "AREA-ELEC-014": [R2],
     "AREA-DOTNET-001": [R3], "AREA-DOTNET-002": [R3], "AREA-DOTNET-003": [R2],
     "AREA-DOTNET-004": [R2], "AREA-DOTNET-005": [R4],
+    "AREA-MANIFEST-006": ["MASVS-PLATFORM-1"], "AREA-NET-002": ["MASVS-NETWORK-2"],
+    "AREA-SECRET-007": ["MASVS-CRYPTO-2"], "AREA-OBF-002": [R3],
 }
+
+
+def _add_code_rules() -> None:
+    """The code analysis rules carry their own MASVS control."""
+    from .code.rules import ALL_RULES
+
+    for r in ALL_RULES:
+        RULE_CONTROLS[r.id] = [r.masvs]
+
+
+_add_code_rules()
+RULE_CONTROLS.update({
+    "REA-CHAIN-001": ["MASVS-STORAGE-1"], "REA-CHAIN-002": ["MASVS-PLATFORM-1"],
+    "REA-CHAIN-003": ["MASVS-PLATFORM-2"], "REA-CHAIN-004": ["MASVS-NETWORK-1"],
+    "REA-CHAIN-005": [R2], "REA-CHAIN-006": ["MASVS-PLATFORM-1"],
+    "REA-NATIVE-001": ["MASVS-CODE-4"], "REA-NATIVE-002": ["MASVS-CODE-4"],
+    "REA-NATIVE-003": ["MASVS-CRYPTO-2"], "REA-NATIVE-004": ["MASVS-CRYPTO-1"],
+    "REA-NATIVE-005": ["MASVS-NETWORK-1"], "REA-NATIVE-006": ["MASVS-CODE-4"],
+    "REA-NATIVE-007": [R4],
+})
 
 # Which checks look at each control, and which finding categories reflect it.
 CONTROL_CHECKS: Dict[str, List[str]] = {

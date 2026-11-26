@@ -10,7 +10,7 @@ import zipfile
 from typing import List, Optional, Tuple
 
 from ..axml import Element, parse_manifest
-from ..dex import class_descriptors, is_dex
+from ..dex import class_descriptors, is_dex, source_file_ratio
 from ..detect import detect_kind
 from ..models import (Category, Evidence, Finding, Fix, Severity, TargetKind,
                       UnreadableTarget)
@@ -166,6 +166,19 @@ def manifest_check(path: str) -> List[Finding]:
                     acts.append(label)
             else:
                 risky.append(label)
+        hijack = ['activity: %s (allowTaskReparenting="true")' % c.get("name", "?") for c in app.children
+                  if c.tag in ("activity", "activity-alias") and c.get("allowTaskReparenting") == "true"]
+        if hijack and not lib:
+            out.append(_finding(
+                "AREA-MANIFEST-006", "Task hijacking surface (allowTaskReparenting)", Category.EXPOSURE,
+                Severity.MEDIUM, "AndroidManifest.xml", _list(hijack),
+                "An activity that may move to another task can be pulled under a malicious app's task, "
+                "which then shows its own screen in place of the real one (StrandHogg-style phishing).",
+                'Remove allowTaskReparenting, set android:taskAffinity="" on the application, and use '
+                'launchMode="singleInstance" for sensitive entry points.',
+                '<application android:taskAffinity="" ...>',
+                masvs="MASVS-PLATFORM-1", effort="S", attacker="hours", conf=0.7,
+                limits="Manifest attributes only. The attack also needs a malicious app on the device."))
         if risky:
             out.append(_finding(
                 "AREA-MANIFEST-004", "Exported services, receivers or providers without permission",
@@ -182,21 +195,100 @@ def manifest_check(path: str) -> List[Finding]:
                 "Exported activities widen the entry points an attacker can drive.",
                 "Export only activities that must be reachable, and validate their intents.",
                 masvs="MASVS-PLATFORM-1", effort="S", attacker="hours", conf=0.8))
+    out.extend(_network_config_findings(b, lib))
     return out
+
+
+def _network_config_findings(b: "Bundle", lib: bool) -> List[Finding]:
+    """User-installed CAs trusted by the network security config (outside debug-overrides)."""
+    if lib:
+        return []
+    for n in b.names:
+        if not (n.startswith(("res/xml/", "base/res/xml/")) and n.endswith(".xml")):
+            continue
+        try:
+            root = parse_manifest(b.read(n))
+        except Exception:
+            continue
+        if root.tag != "network-security-config":
+            continue
+
+        def trusts_user(el, in_debug=False):
+            if el.tag == "debug-overrides":
+                return False
+            if el.tag == "certificates" and el.get("src") == "user":
+                return True
+            return any(trusts_user(c) for c in el.children)
+
+        if trusts_user(root):
+            return [_finding(
+                "AREA-NET-002", "User-installed certificate authorities are trusted", Category.NETWORK,
+                Severity.MEDIUM, n, '<certificates src="user"/> in the network security config',
+                "A certificate the user (or malware) installed can intercept the app's TLS traffic, "
+                "which lets an attacker read and change the API.",
+                'Trust only system CAs, and pin the server key. Allow user CAs only inside '
+                '<debug-overrides>.',
+                '<base-config><trust-anchors><certificates src="system"/></trust-anchors></base-config>',
+                masvs="MASVS-NETWORK-2", effort="S", attacker="minutes", conf=0.9,
+                limits="Network security config only. Code that builds its own trust manager is not seen "
+                       "here.")]
+    return []
 
 
 # ----------------------------------------------------------------- secrets
 
+KEYSTORE_EXT = (".jks", ".keystore", ".bks", ".p12", ".pfx")
+
+
 @check("secrets", ANDROID, [Category.SECRETS])
 def secrets_check(path: str) -> List[Finding]:
     b = _bundle(path)
-    return scan_secrets((n, (lambda n=n: b.read(n))) for n in b.names)
+    out = scan_secrets((n, (lambda n=n: b.read(n))) for n in b.names)
+    stores = [n for n in b.names if n.lower().endswith(KEYSTORE_EXT)]
+    if stores:
+        out.append(_finding(
+            "AREA-SECRET-007", "Keystore file shipped in the app", Category.SECRETS, Severity.HIGH,
+            stores[0], _list(stores),
+            "A key store holds private keys or certificates. Its password is usually in the code or "
+            "easy to guess, so anyone who unpacks the app can open it.",
+            "Remove key stores from the app. Keep private keys on a server or in the Android Keystore, "
+            "generated on the device.", masvs="MASVS-CRYPTO-2", effort="M", attacker="minutes",
+            conf=0.8, limits="File name only. Public-certificate stores used for pinning look the same."))
+    return out
 
 
 # ------------------------------------------------------------- obfuscation
 
 @check("obfuscation", ANDROID, [Category.OBFUSCATION])
 def obfuscation_check(path: str) -> List[Finding]:
+    return _name_obfuscation(path) + _source_file_findings(path)
+
+
+def _source_file_findings(path: str) -> List[Finding]:
+    """Classes that keep their SourceFile attribute give every class its original file name."""
+    b = _bundle(path)
+    kept = total = 0
+    for n in b.names:
+        if DEX_RE.search(n):
+            try:
+                k, t = source_file_ratio(b.read(n))
+            except ValueError:
+                continue
+            kept, total = kept + k, total + t
+    if total < 20 or kept * 2 < total:
+        return []
+    return [_finding(
+        "AREA-OBF-002", "Source file names are kept in the code", Category.OBFUSCATION,
+        Severity.LOW, "classes.dex", "%d of %d classes carry a SourceFile attribute" % (kept, total),
+        "Every class keeps the name of the file it came from, and stack traces point to it. Both help a "
+        "reverse engineer to name and find the code.",
+        "Strip the attribute in release builds (R8 does unless -keepattributes SourceFile is set) and "
+        "upload the mapping file to your crash reporter.",
+        masvs="MASVS-RESILIENCE-3", effort="S", attacker="minutes", conf=0.8,
+        limits="Reads the dex class table. Line numbers are not checked.")]
+
+
+def _name_obfuscation(path: str) -> List[Finding]:
     b = _bundle(path)
     names = b.class_names()
     if len(names) < 20:

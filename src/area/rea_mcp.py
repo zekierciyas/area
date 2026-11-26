@@ -23,6 +23,10 @@ class McpError(Exception):
     pass
 
 
+class McpTimeout(McpError):
+    """A call used up its time budget. REA was told to cancel it."""
+
+
 def format_rea_log(line: str) -> str:
     """REA logs one JSON object per line on stderr. Turn the useful ones into a short line and drop
     the rest. Lines that are not JSON pass through."""
@@ -60,6 +64,7 @@ class McpSession:
         self.proc: Optional[subprocess.Popen] = None
         self._lines: "queue.Queue[Optional[str]]" = queue.Queue()
         self._next = 0
+        self.server_version = ""
 
     def __enter__(self) -> "McpSession":
         self.start()
@@ -77,9 +82,10 @@ class McpSession:
             raise McpError("cannot start REA MCP server: %s" % e)
         threading.Thread(target=self._read_stdout, daemon=True).start()
         threading.Thread(target=self._read_stderr, daemon=True).start()
-        self._request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
-                                     "clientInfo": {"name": "area", "version": "1"}},
-                      self.start_timeout)
+        res = self._request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
+                                           "clientInfo": {"name": "area", "version": "1"}},
+                            self.start_timeout)
+        self.server_version = str((res.get("serverInfo") or {}).get("version") or "")
         self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
     def close(self) -> None:
@@ -97,6 +103,12 @@ class McpSession:
         except subprocess.TimeoutExpired:
             p.kill()
             p.wait()
+        for pipe in (p.stdout, p.stderr):
+            try:
+                if pipe:
+                    pipe.close()
+            except OSError:
+                pass
 
     def _read_stdout(self) -> None:
         assert self.proc is not None and self.proc.stdout is not None
@@ -131,7 +143,12 @@ class McpSession:
         while True:
             now = time.time()
             if now >= deadline:
-                raise McpError("%s timed out after %ds" % (method, timeout))
+                try:
+                    self._send({"jsonrpc": "2.0", "method": "notifications/cancelled",
+                                "params": {"requestId": rid, "reason": "area time budget"}})
+                except McpError:
+                    pass
+                raise McpTimeout("%s timed out after %ds" % (method, timeout))
             try:
                 line = self._lines.get(timeout=min(1.0, deadline - now))
             except queue.Empty:

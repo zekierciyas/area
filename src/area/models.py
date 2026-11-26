@@ -1,4 +1,4 @@
-"""Data models. The JSON shape follows schema_version 2 of the earlier prototype."""
+"""Data models. The JSON shape follows schema_version 3 (version 2 files are upgraded by enrich.py)."""
 from __future__ import annotations
 
 import hashlib
@@ -77,7 +77,9 @@ class Evidence:
 @dataclass
 class Fix:
     summary: str
-    code: str = ""
+    code: str = ""           # the fixed code ("after")
+    before: str = ""         # the weak code the fix replaces
+    lang: str = ""           # java, xml, ...
 
 
 @dataclass
@@ -99,6 +101,22 @@ class Finding:
     # True when the check could not rate this category. The category is then left
     # out of the score instead of counting as clean.
     inconclusive: bool = False
+    # Steps from where a value enters the code to where it is used (code analysis, phase 13).
+    flow: List[Dict[str, Any]] = field(default_factory=list)
+    # Ids of the findings that make up an attack chain. A chain is scored through its members.
+    chain: List[str] = field(default_factory=list)
+    # Schema version 3 (see enrich.py). `basis` says what the claim rests on: manifest, metadata,
+    # decompiled, flow, native, pattern or chain. `tier` is confirmed, likely or possible; a possible
+    # finding is listed but never changes the score.
+    basis: str = ""
+    tier: str = ""
+    attacker_scenario: str = ""
+    preconditions: List[str] = field(default_factory=list)
+    likelihood: str = ""
+    cwe: List[str] = field(default_factory=list)
+    needs_manual_verification: bool = False
+    dynamic_check: str = ""
+    base_confidence: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -115,11 +133,23 @@ class Finding:
             severity=Severity(d["severity"]),
             evidence=Evidence(file=ev["file"], snippet=ev.get("snippet", ""),
                               line=ev.get("line"), limitations=ev.get("limitations", "")),
-            impact=d["impact"], fix=Fix(summary=fx["summary"], code=fx.get("code", "")),
+            impact=d["impact"],
+            fix=Fix(summary=fx["summary"], code=fx.get("code", ""), before=fx.get("before", ""),
+                    lang=fx.get("lang", "")),
             masvs=d.get("masvs"), mastg=d.get("mastg"),
             attacker_effort=d.get("attacker_effort", "hours"), effort=d.get("effort", "M"),
             confidence=float(d.get("confidence", 0.9)), source=d.get("source", "area"),
-            inconclusive=bool(d.get("inconclusive", False)))
+            inconclusive=bool(d.get("inconclusive", False)),
+            flow=[dict(x) for x in d.get("flow", []) or []],
+            chain=[str(x) for x in d.get("chain", []) or []],
+            basis=str(d.get("basis", "") or ""), tier=str(d.get("tier", "") or ""),
+            attacker_scenario=str(d.get("attacker_scenario", "") or ""),
+            preconditions=[str(x) for x in d.get("preconditions", []) or []],
+            likelihood=str(d.get("likelihood", "") or ""),
+            cwe=[str(x) for x in d.get("cwe", []) or []],
+            needs_manual_verification=bool(d.get("needs_manual_verification", False)),
+            dynamic_check=str(d.get("dynamic_check", "") or ""),
+            base_confidence=float(d.get("base_confidence", 0.0) or 0.0))
 
 
 @dataclass
@@ -155,6 +185,12 @@ class ScanResult:
     refuted: List[Dict[str, str]] = field(default_factory=list)
     # Findings the team accepted through a baseline. They stay visible but leave the score.
     accepted: List[Dict[str, str]] = field(default_factory=list)
+    # How the scan ran: {level, steps: [{step, ok, skipped, note}], rea: {version, via}, evidence}.
+    method: Dict[str, Any] = field(default_factory=dict)
+    # Attack surface map (surface.py), or empty when it was not built for this target kind.
+    surface: Dict[str, Any] = field(default_factory=dict)
+    # Statements a reviewer added; each cites evidence ids (see rea_import).
+    reviewer_notes: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         from . import SCHEMA_VERSION
@@ -167,10 +203,15 @@ class ScanResult:
             "findings": [f.to_dict() for f in self.findings],
             **({"refuted": self.refuted} if self.refuted else {}),
             **({"accepted": self.accepted} if self.accepted else {}),
+            **({"method": self.method} if self.method else {}),
+            **({"surface": self.surface} if self.surface else {}),
+            **({"reviewer_notes": self.reviewer_notes} if self.reviewer_notes else {}),
         }
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "ScanResult":
         return cls(provenance=Provenance.from_dict(d["provenance"]),
                    findings=[Finding.from_dict(f) for f in d["findings"]],
-                   refuted=list(d.get("refuted", [])), accepted=list(d.get("accepted", [])))
+                   refuted=list(d.get("refuted", [])), accepted=list(d.get("accepted", [])),
+                   method=dict(d.get("method") or {}), surface=dict(d.get("surface") or {}),
+                   reviewer_notes=[dict(n) for n in d.get("reviewer_notes") or []])

@@ -646,13 +646,74 @@ def _chrome(doc: Doc, scan: Dict[str, Any]) -> None:
         pg.text(PAGE_W - MX - text_width(pg_txt, "F1", 7.6), PAGE_H - 31, pg_txt, "F1", 7.6, GRAY)
 
 
+def _table(doc: Doc, header: List[str], rows: List[List[str]]) -> None:
+    n = max(len(header), 1)
+    widths = [CW / n] * n
+    if n == 4 and header[0] == "#":
+        widths = [18, 70, 150, CW - 238]
+    size = 7.6
+
+    def draw(cells: List[str], bold: bool) -> None:
+        wrapped = [wrap(str(c), "F2" if bold else "F1", size, widths[i] - 6)[:6] or [""]
+                   for i, c in enumerate(cells[:n])]
+        h = max(len(w) for w in wrapped) * size * 1.3 + 5
+        doc.need(h)
+        if bold:
+            doc.page.rect(MX, doc.top - 2, CW, h, fill=LIGHT)
+        x = MX
+        for i, lines in enumerate(wrapped):
+            for j, ln in enumerate(lines):
+                doc.page.text(x + 3, doc.top + j * size * 1.3, ln, "F2" if bold else "F1", size,
+                              INK if bold else GRAY)
+            x += widths[i]
+        doc.top += h
+
+    draw(header, True)
+    for r in rows:
+        draw(r, False)
+    doc.top += 6
+
+
+def _blocks(doc: Doc, blocks: Sequence[Any]) -> None:
+    """Generic rendering of format-neutral blocks (the reviewer report)."""
+    for b in blocks:
+        kind = b[0]
+        if kind == "h2":
+            doc.heading(b[1], 2)
+        elif kind == "h3":
+            doc.heading(b[1], 3)
+        elif kind == "h4":
+            doc.need(40)
+            doc.para(b[1], 10, "F2", INK, after=2)
+        elif kind == "p":
+            doc.runs(b[1], 9)
+        elif kind == "lines":
+            for ln in b[1]:
+                doc.runs(ln, 9, after=0)
+            doc.top += 4
+        elif kind == "ul":
+            for item in b[1]:
+                doc.runs("-  " + item, 9, x=MX + 8, width=CW - 8, after=1.5)
+            doc.top += 3
+        elif kind == "code":
+            doc.code(b[1], 14)
+        elif kind == "table":
+            _table(doc, b[1], b[2])
+
+
 def render_pdf(scan: Dict[str, Any], audience: str = "developer", theme: str = "dark") -> bytes:
-    if audience not in ("developer", "executive"):
-        raise ValueError("audience must be developer or executive")
+    if audience not in ("developer", "executive", "reviewer"):
+        raise ValueError("audience must be developer, executive or reviewer")
     if theme not in ("dark", "print"):
         raise ValueError("theme must be dark or print")
     doc = Doc(theme)
     _cover(doc, scan)
+    if audience == "reviewer":
+        from .full import build_reviewer_blocks
+
+        _blocks(doc, build_reviewer_blocks(scan)[2:])    # the cover replaces the title and metadata
+        _chrome(doc, scan)
+        return _write(doc.pages)
     _summary(doc, scan, audience)
     if audience == "developer":
         _findings(doc, scan)

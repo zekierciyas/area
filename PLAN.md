@@ -130,7 +130,7 @@ Where we are (measured on the demo apps): 25 of 65 planted weaknesses found, 1 o
 reported, hardened app clean. Of the 40 misses, 11 need only a new static rule and 29 to 31 need
 decompiled code or flow. REA currently adds almost nothing at `standard` (0 exposed on the demo apps).
 
-### Phase 10: fix what is broken now
+### Phase 10: fix what is broken now (done)
 
 1. `inspect_android_package` fails on every APK because REA needs the `jadx-headless-mcp` JAR.
    `area setup` downloads it (pinned version and checksum, like JADX). If it is absent, the step is
@@ -148,7 +148,17 @@ decompiled code or flow. REA currently adds almost nothing at `standard` (0 expo
 Done when: `deep` on the demo APKs has no failed steps, and `standard` adds at least the signature
 findings.
 
-### Phase 11: use REA much more
+### Phase 11: use REA much more (done, with open items)
+
+Done: tool inventory (`scripts/rea_tools.py`, `docs/rea-tools.md`, checked by a test); a step plan per
+target kind with optional steps chosen from what the target holds (`native.features`); native hardening
+for APK, AAB, AAR, IPA, dylib and PE (`REA-NAT-*`); package facts (`REA-PKG-*`); JNI, Flutter, IL2CPP and
+Electron fuse evidence; time budget with cancel and `skipped` steps; REA version and evidence ids in
+`rea-findings.json`.
+Open: IL2CPP, Flutter, fuses, JNI and JavaScript evidence is saved but not turned into findings (the
+IL2CPP shape was not seen on a real file, so it only reports when a version is present); decompile-all,
+strings and xrefs for native code move to phase 13 where the flow engine uses them; the PE/.NET and iOS
+property names were checked on Mach-O only.
 
 1. Inventory REA's 263 MCP tools once (`scripts/rea_tools.py`): name, input schema, which target kind
    it fits, cost. Store the result as `docs/rea-tools.md` and drive the playbook from it.
@@ -160,7 +170,18 @@ findings.
 4. A REA call has a time budget and a cancel. A slow call never stops the scan: it becomes a
    `skipped` step with the reason.
 
-### Phase 12: code analysis engine
+### Phase 12: code analysis engine (done, with open items)
+
+Done: parser, index and call graph (`src/area/code`), 35 rules (`rules_crypto.py`, `rules_app.py`,
+`rules_logic.py`) with positive and negative fixtures (`tests/test_code.py`), built-in manifest and
+package rules (task hijacking, user CAs, keystore files, SourceFile kept), findings name their method.
+Demo ratchet: 63 of 65 in the test build (was 28), decoys and the hardened app unchanged. On the real AAR
+(1312 files) the engine reports one finding, a true one (a `password` key written to SharedPreferences).
+Caution: the rules were written after reading the demo code, so the demo number overstates real coverage.
+The fixtures use other code shapes, but a corpus of real apps (phase 16) is the real test.
+Open: the "how an attacker uses it" text is a placeholder for the new rules (phase 14 adds scenarios);
+one-method scope only (phase 13 follows values across methods); Kotlin-specific patterns are not
+covered; rules that read names miss obfuscated code.
 
 New package `src/area/code/`, standard library only.
 
@@ -185,7 +206,17 @@ New package `src/area/code/`, standard library only.
    deep-link verification, network security config details (user CAs, pin-set, cleartext domains).
 5. Each rule has a positive and a negative fixture and states its confidence and its limits.
 
-### Phase 13: flow analysis (the part a senior reviewer adds)
+### Phase 13: flow analysis (the part a senior reviewer adds) (done, with open items)
+
+Done: taint engine with summaries over the call graph (`code/flow.py`), 10 flow rules with step-by-step paths
+(`REA-FLOW-*`), a `flow` and a `chain` field on findings (schema, import validation, scoring), checks that
+are made but not acted on or fail open (`REA-LOGIC-*`), attack chains (`chains.py`, 6 chains, rebuilt on
+import, baseline-aware), decompile gaps (`REA-COV-001`), a native pseudo-code analyzer (`native_flow.py`) and
+a deep step that feeds it from REA. Call resolution uses argument count and declared receiver types after a
+false positive on a real obfuscated AAR showed that name-only matching links unrelated methods.
+Open: the native step was not run against real REA output (no decompiler provider here); components are
+trusted from the manifest evidence only for APKs; the "other entry point skips the check" logic flow is not
+built; lambdas and callbacks are not followed; Kotlin-specific shapes are untested.
 
 1. Source to sink tracking on decompiled code: sources are intent extras, deep-link data, user input,
    provider URIs, preferences, network responses and clipboard. Sinks are `loadUrl`, `startActivity`,
@@ -205,7 +236,7 @@ New package `src/area/code/`, standard library only.
 6. Verdicts from REA and from the flow engine confirm, refute or lower a finding. A refuted finding
    stays in the report as a listed false positive with its reason.
 
-### Phase 14: richer findings
+### Phase 14: richer findings (done, with open items)
 
 1. Schema version 3, with a migration from version 2. New fields: `basis` (manifest, pattern,
    decompiled, flow, native), `flow` (steps), `chain` (member ids), `attacker_scenario`,
@@ -217,7 +248,14 @@ New package `src/area/code/`, standard library only.
 3. Fix text gets a before and after code example per language and a verification step that `verify`
    can run when the check is static.
 
-### Phase 15: the maximum report (`deep`, optional `--osv`)
+Done: `src/area/enrich.py`, schema version 3 (`schemas/scan.schema.json`), version 2 files upgraded when
+read (`cli._upgrade`). Open items: the `verify` command does not yet run the static verification step
+from the fix text; fix examples exist for 30 rules (Java and XML only, no Kotlin or Swift); likelihood and
+preconditions are set per rule, not per finding, so a flow from an exported entry point and one from a
+private one read the same; `possible` fires on low confidence only (library code stays at 0.5, so
+it is still scored).
+
+### Phase 15: the maximum report (`deep`, optional `--osv`) (done, with open items)
 
 The deepest level produces the full review. Sections, in order:
 
@@ -244,6 +282,13 @@ The deepest level produces the full review. Sections, in order:
 Formats: Markdown, HTML, PDF, DOCX, SARIF (flows become SARIF `codeFlows`). The skill then reads
 the structured result as a reviewer: it may add a `reviewer_notes` file (validated like REA
 findings: every statement cites an evidence id) that `area import` merges into section 1 and 4.
+
+Done: `--audience reviewer` for md, html, pdf, docx and sarif (`report/full.py`), `method`, `surface` and
+`reviewer_notes` in the scan JSON, flows as SARIF `codeFlows`. Open items: the PDF reviewer layout
+is plain (no severity strips or charts) and was not checked by eye; the surface map is Android only and
+reads URLs from the code, not from resources; section 8 shows OSV results only when `--osv` ran; the
+"possible" topic checklist says "no finding (not proof)" for areas no rule covers yet (feature flags);
+`native-code` was skipped on the demo (REA could not decompile), so section 2 lists it as a gap.
 
 ### Phase 16: ground truth and real apps
 

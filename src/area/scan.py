@@ -80,4 +80,14 @@ def run_scan(path: str, authorized: bool, quick: bool = False, progress=None) ->
         enabled_checks=sorted(selected),
         categories_assessed=sorted(categories),
     )
-    return ScanResult(provenance=prov, findings=findings)
+    from .enrich import enrich
+
+    result = ScanResult(provenance=prov, findings=findings)
+    try:
+        from .surface import build_surface
+
+        result.surface = build_surface(path, kind) or {}
+    except Exception:       # the map is extra; a scan never fails because of it
+        result.surface = {}
+    result.method = {"level": "quick" if quick else "builtin", "steps": [], "checks": sorted(selected)}
+    return enrich(result)

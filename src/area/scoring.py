@@ -79,7 +79,9 @@ def score(result: ScanResult) -> Dict[str, Any]:
     dep_state = {"score": None, "assessed": False, "inconclusive": False}
 
     for cat in list(CATEGORY_WEIGHTS) + list(DEPENDENCY_CATEGORIES):
-        found = [f for f in result.findings if f.category == cat]
+        # an attack chain is scored through its member findings, not a second time
+        found = [f for f in result.findings if f.category == cat and not f.chain
+                 and f.tier != "possible"]
         inconclusive = any(f.inconclusive for f in found)
         is_assessed = cat.value in assessed and not inconclusive
         cscore = _category_score(found) if is_assessed else None

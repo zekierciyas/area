@@ -34,7 +34,7 @@ CAT_TITLES = {
     "exposure": "Exposed surface",
     "third_party": "Third-party code",
 }
-AUDIENCES = ("developer", "executive")
+AUDIENCES = ("developer", "executive", "reviewer")
 TOP_RISKS = 5
 
 
@@ -76,6 +76,10 @@ def _cat_status(c: Dict[str, Any]) -> str:
 def build_blocks(scan: Dict[str, Any], audience: str = "developer") -> List[Block]:
     if audience not in AUDIENCES:
         raise ValueError("audience must be one of: %s" % ", ".join(AUDIENCES))
+    if audience == "reviewer":
+        from .full import build_reviewer_blocks
+
+        return build_reviewer_blocks(scan)
     prov, sc = scan["provenance"], scan["score"]
     findings: List[Dict[str, Any]] = scan["findings"]
     B: List[Block] = [("title", "Reverse-Engineering Resistance Report")]
