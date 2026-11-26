@@ -12,7 +12,7 @@ Analyze a target the way an attacker would, then report how to close each weakne
 Ask six questions with the AskUserQuestion tool, as multiple choice with clear options. The tool takes at most four questions per call, so use two calls: questions 1 to 4, then questions 5 and 6. Do not ask them as free text.
 
 1. **Authorization** - "Do you own this target, or do you have written permission to test it?" Options: "I own it", "I have written permission", "No". On "No", stop and explain why.
-2. **Scan level** - Options: "Deep (Recommended): standard plus REA and JADX code checks, minutes", "Standard: every built-in check, seconds", "Quick: manifest or plist, secrets, obfuscation level, seconds". Picking Standard or Quick means the user chose to skip REA.
+2. **Scan level** - Options: "Deep (Recommended): standard plus REA and JADX code checks, minutes", "Standard: every built-in check plus REA in the background, seconds", "Quick: manifest or plist, secrets, obfuscation level, static only, seconds". Only Quick skips REA.
 3. **Report format** - Options: "PDF", "HTML", "Markdown", "DOCX". JSON and SARIF through "Other".
 4. **Audience** - Options: "Developer (code-level fixes)", "Executive (risk summary)".
 5. **Report language** - Options: "English", "Turkish (translated from the English report)". Other languages through "Other".
@@ -20,7 +20,7 @@ Ask six questions with the AskUserQuestion tool, as multiple choice with clear o
 
 Remember the answers for the session. Do not ask again.
 
-REA deep analysis is not a question: it is mandatory unless the user picks a lower level in question 2, which is their choice. After the answers, run the setup and the scan described below. If REA did not run, end every scan summary with the line "REA deep analysis: not run".
+REA is not a question: `area scan` starts REA by itself through its MCP server in the background at Standard and Deep. Only Quick skips it, which is the user's choice. After the answers, run the setup and the scan described below. If REA did not run (Quick, or REA missing), end every scan summary with the line "REA analysis: not run".
 
 ## Commands
 

@@ -438,3 +438,171 @@ class DeepRunTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FAKE_MCP_REA = """#!/usr/bin/env python3
+import json, sys
+if "--mcp" not in sys.argv:
+    sys.exit(3)
+DOC = json.loads(%r)
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m:
+        continue
+    if m["method"] == "initialize":
+        r = {"protocolVersion": "2024-11-05", "capabilities": {}, "serverInfo": {"name": "rea"}}
+    elif m["method"] == "tools/call":
+        assert m["params"]["name"] == "audit_release_exposure"
+        assert m["params"]["arguments"]["path"].startswith("/")
+        r = {"content": [], "structuredContent": DOC}
+    else:
+        r = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+""" % json.dumps(EXPOSURE)
+
+
+class DeepMcpTests(unittest.TestCase):
+    install = DeepRunTests.install
+
+    def setUp(self):
+        DeepRunTests.setUp(self)
+        self.install("bin/rea", FAKE_MCP_REA)
+
+    def test_standard_level_uses_mcp_and_runs_only_the_audit(self):
+        lines = []
+        payload = deep.run_deep(self.aar, os.path.join(self.d, "o"), lines.append, level="standard")
+        text = "\\n".join(lines)
+        self.assertIn("MCP server started", text)
+        self.assertIn("[standard 1/1] REA release-exposure audit", text)
+        self.assertNotIn("JADX", text)
+        self.assertEqual([s["step"] for s in payload["steps"]], ["audit"])
+        self.assertTrue(any(f["id"] == "REA-EXP-001" for f in payload["findings"]))
+
+    def test_deep_level_audit_goes_through_mcp(self):
+        lines = []
+        payload = deep.run_deep(self.aar, os.path.join(self.d, "o"), lines.append)
+        self.assertIn("MCP server started", "\\n".join(lines))
+        self.assertTrue(all(s["ok"] for s in payload["steps"]))
+
+    def test_falls_back_to_the_command_line_when_mcp_is_missing(self):
+        self.install("bin/rea", FAKE_REA)
+        lines = []
+        payload = deep.run_deep(self.aar, os.path.join(self.d, "o"), lines.append, level="standard")
+        self.assertIn("MCP not available", "\\n".join(lines))
+        self.assertTrue(payload["steps"][0]["ok"])
+
+
+FAKE_APK_MCP = """#!/usr/bin/env python3
+import json, sys
+if "--mcp" not in sys.argv:
+    sys.exit(3)
+SIG = {"normalized_result": {"artifact": {"path": "/x/a.apk"}, "posture": {"v1_only": True},
+       "schemes": {"v1": {"present": True, "signers": [{"certificate": {
+           "sha256_fingerprint": "aa" * 32, "subject": "CN=Android Debug"}, "signer_infos": []}]},
+                   "v2": {"present": False, "signers": []}, "v3": {"present": False, "signers": []},
+                   "v3.1": {"present": False, "signers": []}}}}
+AUDIT = {"normalized_result": {"checks": [], "summary": {"by_status": {"not_observed": 1}}}}
+CALLS = open(sys.argv[0] + ".calls", "a")
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m:
+        continue
+    if m["method"] == "initialize":
+        r = {"protocolVersion": "2024-11-05", "capabilities": {}, "serverInfo": {"name": "rea"}}
+    elif m["method"] == "tools/call":
+        name, args = m["params"]["name"], m["params"]["arguments"]
+        CALLS.write(json.dumps([name, args]) + "\\n"); CALLS.flush()
+        if name == "inspect_android_package":
+            print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "error": {
+                "code": -32000, "message": "capability_unavailable: needs the JAR"}}), flush=True)
+            continue
+        r = {"content": [], "structuredContent": SIG if name == "inspect_apk_signature" else AUDIT}
+    else:
+        r = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+"""
+
+
+class ApkSigningStepTests(unittest.TestCase):
+    def setUp(self):
+        self.tools = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.tools, "bin"))
+        os.makedirs(os.path.join(self.tools, "jadx", "bin"))
+        for rel, text in (("bin/rea", FAKE_APK_MCP), ("jadx/bin/jadx", FAKE_JADX)):
+            p = os.path.join(self.tools, *rel.split("/"))
+            with open(p, "w") as f:
+                f.write(text)
+            os.chmod(p, 0o755)
+        env = mock.patch.dict(os.environ, {"AREA_TOOLS": self.tools, "AREA_REA": ""})
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("REA_JADX_MCP_JAR", None)
+        self.d = tempfile.mkdtemp()
+        self.apk = os.path.join(self.d, "a.apk")
+        make_apk(self.apk, build_axml(BAD_MANIFEST), dex_like(PLAIN_NAMES))
+
+    def calls(self):
+        with open(os.path.join(self.tools, "bin", "rea.calls")) as f:
+            return [json.loads(x) for x in f]
+
+    def test_plan_has_the_signature_step_on_every_level_for_an_apk(self):
+        self.assertEqual(deep.plan(TargetKind.ANDROID_APK, level="standard"), ["audit", "signature"])
+        self.assertEqual(deep.plan(TargetKind.ANDROID_APK), ["audit", "signature", "package",
+                                                             "decompile"])
+        self.assertEqual(deep.plan(TargetKind.ANDROID_AAR, level="standard"), ["audit"])
+
+    def test_standard_turns_signature_evidence_into_findings(self):
+        lines = []
+        payload = deep.run_deep(self.apk, os.path.join(self.d, "o"), lines.append, level="standard")
+        self.assertEqual([f["id"] for f in payload["findings"]], ["REA-SIG-001", "REA-SIG-002"])
+        self.assertIn("2 signing finding(s)", "\\n".join(lines))
+        sig = [c for c in self.calls() if c[0] == "inspect_apk_signature"][0]
+        self.assertEqual(sig[1]["detail"], "complete")  # MCP defaults to a summary view
+        self.assertTrue(sig[1]["path"].startswith("/"))
+
+    def test_missing_jar_skips_the_package_step_instead_of_failing(self):
+        lines = []
+        payload = deep.run_deep(self.apk, os.path.join(self.d, "o"), lines.append)
+        text = "\\n".join(lines)
+        pkg = [s for s in payload["steps"] if s["step"] == "package"][0]
+        self.assertTrue(pkg["skipped"] and pkg["ok"])
+        self.assertIn("skipped: needs the jadx-headless-mcp JAR", text)
+        self.assertIn("0 step(s) failed", text)
+        self.assertIn("1 skipped (package)", text)
+        self.assertNotIn("inspect_android_package", [c[0] for c in self.calls()])
+
+    def test_capability_unavailable_is_skipped_and_not_retried_on_the_command_line(self):
+        jar = os.path.join(self.tools, "jadx-mcp", "jadx-headless-mcp-0.7.1-all.jar")
+        os.makedirs(os.path.dirname(jar))
+        open(jar, "wb").close()
+        lines = []
+        payload = deep.run_deep(self.apk, os.path.join(self.d, "o"), lines.append)
+        pkg = [s for s in payload["steps"] if s["step"] == "package"][0]
+        self.assertTrue(pkg["skipped"])
+        self.assertEqual([c[0] for c in self.calls()].count("inspect_android_package"), 1)
+        self.assertNotIn("using the rea command instead", "\\n".join(lines))
+
+
+class JadxMcpJarTests(unittest.TestCase):
+    def test_pin_matches_the_version_and_the_host_is_allowed(self):
+        self.assertRegex(setup.JADX_MCP_SHA256, r"^[0-9a-f]{64}$")
+        self.assertIn(setup.JADX_MCP_VERSION, setup.JADX_MCP_URL)
+        self.assertIn("github.com", setup.JADX_MCP_URL)
+        self.assertEqual(setup.JADX_MCP_NAME, "jadx-headless-mcp-%s-all.jar" % setup.JADX_MCP_VERSION)
+
+    def test_wrapper_and_env_point_rea_at_the_jar(self):
+        from area import rea_bridge
+
+        tools = tempfile.mkdtemp()
+        with mock.patch.dict(os.environ, {"AREA_TOOLS": tools}):
+            os.environ.pop("REA_JADX_MCP_JAR", None)
+            self.assertIsNone(rea_bridge.jadx_mcp_jar())
+            self.assertNotIn("REA_JADX_MCP_JAR", rea_bridge.tool_env())
+            jar = os.path.join(tools, "jadx-mcp", setup.JADX_MCP_NAME)
+            os.makedirs(os.path.dirname(jar))
+            open(jar, "wb").close()
+            self.assertEqual(rea_bridge.jadx_mcp_jar(), jar)
+            self.assertEqual(rea_bridge.tool_env()["REA_JADX_MCP_JAR"], jar)
+            setup._write_wrapper(tools)
+            with open(os.path.join(tools, "bin", "rea")) as f:
+                self.assertIn("REA_JADX_MCP_JAR", f.read())

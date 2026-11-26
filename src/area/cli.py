@@ -468,9 +468,20 @@ def _report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _implicit_scan(parser: argparse.ArgumentParser, argv: List[str]) -> List[str]:
+    """`area app.aar [options]` means `area scan app.aar [options]`.
+    Only when the first word is no command and is a path that exists. A command always wins."""
+    if not argv or argv[0].startswith("-") or not os.path.exists(argv[0]):
+        return argv
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction) and argv[0] in action.choices:
+            return argv
+    return ["scan"] + argv
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = _build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_implicit_scan(parser, list(sys.argv[1:] if argv is None else argv)))
     if args.cmd is None:
         print(parser.format_help())
         return 0

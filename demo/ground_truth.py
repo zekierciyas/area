@@ -181,8 +181,9 @@ ITEMS: List[Dict[str, Any]] = [
     I("R08", R, "Native library: static key, symbols, no stack protector", "libdemo.so -g",
       "stripped, -fstack-protector-strong", "gap-static", [], ["libdemo"], False),
     I("R09", R, "Debug certificate, v1-only signature, minSdk 21", "androiddebugkey",
-      "release key, v2 and v3, minSdk 26", "gap-static", [], ["androiddebugkey"], False,
-      note="REA's inspect-apk-signature output is saved but not interpreted yet."),
+      "release key, v2 and v3, minSdk 26", "decompiled", ["REA-SIG-001", "REA-SIG-002"],
+      ["Android Debug", "v1"], True,
+      note="From REA's inspect-apk-signature (area standard and deep). minSdk is not checked yet."),
     # ---- planned, not in version 1
     I("P01", R, "Protections present but ignored (third variant)", "root check result unused",
       "n/a", "gap-decompiled", [], [], False, False,

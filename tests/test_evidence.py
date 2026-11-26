@@ -43,6 +43,8 @@ def source_rule_ids():
     for fp in glob.glob(os.path.join(ROOT, "src", "area", "checks", "*.py")):
         with open(fp, encoding="utf-8") as f:
             ids.update(re.findall(r'"((?:AREA-[A-Z]+|IOS)-\d{3})"', f.read()))
+    with open(os.path.join(ROOT, "src", "area", "sig_checks.py"), encoding="utf-8") as f:
+        ids.update(re.findall(r'"(REA-SIG-\d{3})"', f.read()))
     return ids
 
 

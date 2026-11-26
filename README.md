@@ -75,7 +75,7 @@ Every command has `--help`, and `area explain <command>` shows its modes and exa
 
 | Command | What it does |
 |---|---|
-| `area scan <target>` | Scans and scores a target. Asks for a level when you do not give one. |
+| `area scan <target>` | Scans and scores a target. Asks for a level when you do not give one. `area <target>` is a shortcut when the target is an existing path. |
 | `area ci <target> --fail-on high` | Scans in a pipeline. Exits 1 if a finding at that severity or worse exists. Can write SARIF. |
 
 ### Read the results
@@ -114,9 +114,9 @@ Every command has `--help`, and `area explain <command>` shows its modes and exa
 
 | Level | Time | What it does | Needs |
 |---|---|---|---|
-| `quick` | seconds | Manifest or plist, secrets, obfuscation level | nothing |
-| `standard` (default) | seconds | Every built-in check | nothing |
-| `deep` | minutes | Standard, plus REA and JADX code checks | `area setup` |
+| `quick` | seconds | Manifest or plist, secrets, obfuscation level. Static only, REA never runs | nothing |
+| `standard` (default) | seconds | Every built-in check, plus REA's release-exposure audit run through MCP in the background | `area setup` for REA (without it: built-in only) |
+| `deep` | minutes | Standard, plus REA's other steps and JADX code checks | `area setup` |
 | `deep` with `--osv` | minutes | Deep, plus a dependency vulnerability lookup | network, sends public library names |
 
 A built-in scan alone is not a comprehensive audit. Deep reads decompiled code and verifies the

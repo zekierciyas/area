@@ -16,7 +16,7 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 ## Summary
 
 - Items in version 1: 65 real weaknesses and 4 decoys.
-- Expected to be detected today: **25 of 65 (38%)**.
+- Expected to be detected today: **26 of 65 (40%)**.
 - Expected scores: vulnerable at most 59 (grade F). Hardened at least 90 (grade A) with at least 95% coverage.
 - The hardened variant may still report: `REA-CRY-002` (info, the eMRTD decoy (C10)); `REA-SDK-002` (info, library inventory of the APK).
 
@@ -132,11 +132,11 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 | R06 | Class loaded by plain name (Reflect) | Class.forName("dev.area.demo...") | direct call | gap, needs decompiled code | **missed** (gap) |
 | R07 | Hard-coded test credentials (Creds) | admin / admin | none | gap, needs decompiled code | **missed** (gap) |
 | R08 | Native library: static key, symbols, no stack protector | libdemo.so -g | stripped, -fstack-protector-strong | gap, static rule possible | **missed** (gap) |
-| R09 | Debug certificate, v1-only signature, minSdk 21 | androiddebugkey | release key, v2 and v3, minSdk 26 | gap, static rule possible | **missed** (gap) |
+| R09 | Debug certificate, v1-only signature, minSdk 21 | androiddebugkey | release key, v2 and v3, minSdk 26 | REA/JADX rule | **detected** (REA-SIG-001, REA-SIG-002) |
 | P01 | Protections present but ignored (third variant) (planned) | root check result unused | n/a | gap, needs decompiled code | not built yet |
 | P04 | Small optimized app: too few classes to rate obfuscation (planned) | n/a | R8 with optimization merges helper classes | gap, static rule possible | not built yet |
 
-- **R09**: REA's inspect-apk-signature output is saved but not interpreted yet.
+- **R09**: From REA's inspect-apk-signature (area standard and deep). minSdk is not checked yet.
 - **P01**: Needs a third 'partial' variant. Tests marker-based false negatives.
 - **P04**: Seen in the first run: 61 classes became 16 and area said 'too few classes'. Component classes keep their names by necessity and could be left out of the ratio.
 

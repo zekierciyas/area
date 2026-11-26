@@ -5,8 +5,13 @@
 that string and structure heuristics cannot do well: reading decompiled code, tracing whether a
 protection is actually enforced, and verifying heuristic findings.
 
-REA runs through an agent's MCP connection or its own `rea` command. area never calls REA itself. It
-tells the agent what to look at and validates what the agent brings back.
+`area scan` starts REA itself at the `standard` and `deep` levels. It launches REA's MCP server (`rea --mcp`)
+as a background process, calls its tools over stdio while the built-in checks run, and merges the result.
+If the MCP server cannot start, it falls back to the `rea` command. The `quick` level never starts REA.
+`standard` runs REA's release-exposure audit and, for an APK, the signature inspection. `deep` runs every step
+in the table below.
+For extra analysis an agent can still use the `rea` command or REA's MCP tools, and `area playbook`
+lists what to look at; `area import` validates what comes back.
 
 ## Install
 
@@ -16,7 +21,8 @@ python3 -m area setup              # installs it, printing each step
 ```
 
 `setup` installs Node.js (v26 LTS, checksum verified against nodejs.org), JADX 1.5.7 (checksum
-pinned) and `rea-agents` (via the installed npm) into `~/.area-tools` or `$AREA_TOOLS`. It changes
+pinned), the `jadx-headless-mcp` 0.7.1 JAR (about 40 MB, checksum pinned, REA's Android package
+inspection needs it) and `rea-agents` (via the installed npm) into `~/.area-tools` or `$AREA_TOOLS`. It changes
 nothing else: no system Node, no package manager, no agent configuration. It supports macOS and Linux
 on x64 or arm64. A JDK is also needed for Android targets and must be installed separately. The `rea`
 command it creates is `~/.area-tools/bin/rea`. To also register REA's MCP server with an agent, run
@@ -37,8 +43,8 @@ JSON output is saved in the results folder. The result is `rea-findings.json`.
 
 | Target | Steps |
 |---|---|
-| APK | REA release-exposure audit, REA APK signature and package evidence (saved, not interpreted yet), JADX decompile and code checks |
-| APK (note) | REA's `inspect-android-package` needs the separate `jadx-headless-mcp` JAR (set `REA_JADX_MCP_JAR`). `area setup` does not install it, so that step fails with REA's own message until you do |
+| APK | REA release-exposure audit, REA APK signature (turned into `REA-SIG-*` findings), REA Android package inspection (evidence saved, not interpreted yet), JADX decompile and code checks |
+| APK (note) | `inspect-android-package` needs the jadx-headless-mcp JAR that `area setup` installs. Without it the step is reported as `skipped`, not `failed` |
 | AAR, AAB | REA release-exposure audit, JADX decompile and code checks, and the declared dependencies when a `.pom` with the same name sits next to the AAR. REA's Android commands take a standalone APK, so they are skipped |
 | Electron, JavaScript | REA release-exposure audit, REA JavaScript application analysis (evidence saved, not interpreted yet) |
 | Other | REA release-exposure audit |

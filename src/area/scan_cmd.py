@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import sys
+import threading
 from typing import Any, Dict, List, Optional
 
 from . import ui
@@ -15,12 +17,46 @@ from .scan import AuthorizationError, run_scan
 
 LEVELS = ("quick", "standard", "deep")
 MENU = ["quick     seconds. Manifest or plist, secrets, obfuscation level",
-        "standard  seconds. Every built-in check",
-        "deep      minutes. Standard plus REA and JADX code checks (needs `area setup`)"]
+        "standard  seconds. Every built-in check, plus REA through MCP in the background",
+        "deep      minutes. Standard plus JADX code checks (needs `area setup`)"]
 GRADE_STYLE = {"A": "green", "B": "green", "C": "amber", "D": "red", "F": "red", "N/A": "gray"}
 SEV_STYLE = {"critical": "red", "high": "orange", "medium": "amber", "low": "blue", "info": "gray"}
-NOTE = ("note: built-in analysis only. REA deep analysis was not run, so this is not a comprehensive "
-        "audit. For code-level checks: area scan <target> --level deep")
+NOTE = ("note: built-in analysis only. REA did not run, so this is not a comprehensive "
+        "audit. For REA and code-level checks: area scan <target> --level deep")
+NOTE_STANDARD = ("note: REA ran through MCP (%s). For decompiled-code checks: "
+                 "area scan <target> --level deep")
+
+
+class BackgroundRea:
+    """Runs REA (through its MCP server) in a thread while the built-in checks run.
+    Its progress lines are collected and printed once the built-in checks are done."""
+
+    def __init__(self, target: str, out_dir: str, level: str, osv: bool):
+        self.lines: "queue.Queue[str]" = queue.Queue()
+        self.payload: Optional[Dict[str, Any]] = None
+        self.error: Optional[str] = None
+        self.thread = threading.Thread(target=self._run, args=(target, out_dir, level, osv),
+                                       daemon=True)
+        self.thread.start()
+
+    def _run(self, target: str, out_dir: str, level: str, osv: bool) -> None:
+        from .deep import DeepError, run_deep
+
+        try:
+            self.payload = run_deep(target, out_dir, out=self.lines.put, osv=osv, level=level)
+        except DeepError as e:
+            self.error = str(e)
+        except Exception as e:  # REA must never take the built-in scan down with it
+            self.error = "REA failed: %s" % e
+
+    def drain(self, write: Any) -> None:
+        """Print REA's progress until it finishes."""
+        while self.thread.is_alive() or not self.lines.empty():
+            try:
+                write(self.lines.get(timeout=0.2))
+            except queue.Empty:
+                pass
+        self.thread.join()
 
 
 def _default_output(target: str) -> str:
@@ -40,7 +76,8 @@ def _score_line(t: ui.Term, scan: Dict[str, Any]) -> str:
         t.c(dep_txt, GRADE_STYLE.get(dep["grade"], "gray"), "bold"))
 
 
-def print_summary(t: ui.Term, scan: Dict[str, Any], path: Optional[str], level: str, target: str) -> None:
+def print_summary(t: ui.Term, scan: Dict[str, Any], path: Optional[str], level: str, target: str,
+                  rea_ran: Optional[bool] = None, rea_steps: Optional[List[str]] = None) -> None:
     fs = scan["findings"]
     counts = {s: sum(1 for f in fs if f["severity"] == s) for s in ui_severities()}
     if t.mode == "json":
@@ -61,8 +98,12 @@ def print_summary(t: ui.Term, scan: Dict[str, Any], path: Optional[str], level: 
         t.write(t.c("Saved   ", "gray") + path)
         t.write(t.c("Next    ", "gray") + "area findings %s    area report %s -f pdf -o report.pdf    "
                 "area fix %s" % (path, path, path))
-    if level != "deep":
+    ran = (level != "quick") if rea_ran is None else rea_ran
+    if not ran:
         t.write(t.c(NOTE.replace("<target>", target), "gray"))
+    elif level == "standard":
+        t.write(t.c((NOTE_STANDARD % ", ".join(rea_steps or ["release-exposure audit"]))
+                    .replace("<target>", target), "gray"))
 
 
 def ui_severities() -> List[str]:
@@ -118,6 +159,9 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
         else:
             err("deep needs REA. Run `area setup` first, or use --level standard")
             return 2
+    use_rea = level != "quick" and bool(rea_command())
+    if level == "standard" and not use_rea:
+        t.warn("REA is not installed, so this scan is built-in only. Run `area setup` to add REA.")
     osv = bool(args.osv)
     if level == "deep" and not osv and interactive:
         from .pom import find_pom
@@ -129,6 +173,19 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
     t.banner() if interactive and t.mode == "rich" else None
     kind = detect_kind(args.target)
     t.info("target %s (%s), level %s" % (os.path.basename(os.path.normpath(args.target)), kind.value, level))
+
+    out = args.output
+    to_stdout = out is None and not sys.stdout.isatty()
+    if out is None and not to_stdout:
+        out = _default_output(args.target)
+
+    # REA runs through MCP in the background while the built-in checks run
+    bg = None
+    if use_rea:
+        rea_dir = args.deep_dir or ((os.path.splitext(out)[0] if out else "out/" + os.path.basename(
+            os.path.normpath(args.target))) + (".deep" if level == "deep" else ".rea"))
+        bg = BackgroundRea(args.target, rea_dir, level, osv)
+        t.info("REA started in the background (MCP)")
 
     # built-in checks
     state = {"step": None}
@@ -155,28 +212,29 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
         state["step"].ok("%d finding(s)" % len(result.findings))
     scan = result.to_dict()
 
-    # output paths
-    out = args.output
-    to_stdout = out is None and not sys.stdout.isatty()
-    if out is None and not to_stdout:
-        out = _default_output(args.target)
-
-    # deep
-    if level == "deep":
-        from .deep import DeepError, run_deep
+    # REA result
+    rea_ran = False
+    rea_steps: List[str] = []
+    if bg is not None:
         from .rea_import import import_rea
 
-        deep_dir = args.deep_dir or ((os.path.splitext(out)[0] if out else "out/" + os.path.basename(
-            os.path.normpath(args.target))) + ".deep")
         t.write()
-        try:
-            payload = run_deep(args.target, deep_dir, out=t.write, osv=osv)
-        except DeepError as e:
-            err(str(e))
-            return 2
-        scan, rep = import_rea(scan, payload)
-        for line in rep.summary().splitlines():
-            t.info(line)
+        bg.drain(t.write)
+        if bg.error:
+            if level == "deep":
+                err(bg.error)
+                return 2
+            t.warn("REA did not finish (%s), so this scan is built-in only." % bg.error)
+        elif bg.payload is not None:
+            scan, rep = import_rea(scan, bg.payload)
+            rea_ran = True
+            rea_steps = [{"audit": "release-exposure audit", "signature": "APK signature"}.get(
+                st["step"], st["step"]) for st in bg.payload.get("steps", []) if not st.get("skipped")]
+            for st in bg.payload.get("steps", []):
+                t.info("REA %s: %s%s" % (st["step"], "skipped, " if st.get("skipped") else
+                                         "" if st["ok"] else "FAILED, ", st["note"][:110]))
+            for line in rep.summary().splitlines():
+                t.info(line)
 
     if args.baseline:
         try:
@@ -196,7 +254,7 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
             print("wrote " + out)
     else:
         print(text)
-    print_summary(t, scan, out, level, args.target)
+    print_summary(t, scan, out, level, args.target, rea_ran, rea_steps)
     return 0
 
 

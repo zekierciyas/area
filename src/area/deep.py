@@ -21,12 +21,18 @@ from .jadx_checks import analyze_sources
 from .models import TargetKind
 from . import osv as osv_mod
 from .pom import find_pom, parse_pom, pom_findings
-from .rea_bridge import find_tool, rea_command, tool_env
+from .rea_bridge import find_tool, jadx_mcp_jar, rea_command, tool_env
+from .rea_mcp import McpError, McpSession, format_rea_log
+from .sig_checks import signature_findings
 from .setup import run_streamed
 
 Out = Callable[[str], None]
 ANDROID = (TargetKind.ANDROID_APK, TargetKind.ANDROID_AAB, TargetKind.ANDROID_AAR)
 HEARTBEAT = 10.0
+UNAVAILABLE = "capability_unavailable"
+# MCP returns a summary view by default where the command line returns everything. These commands
+# need the complete evidence.
+MCP_ARGS: Dict[str, Dict[str, Any]] = {"inspect-apk-signature": {"detail": "complete"}}
 
 
 class DeepError(Exception):
@@ -53,13 +59,43 @@ def run_to_file(cmd: List[str], outfile: str, out: Out, prefix: str,
         t.start()
         assert proc.stderr is not None
         for line in proc.stderr:
-            line = line.rstrip()
+            line = format_rea_log(line.rstrip())
             if line:
                 out("  %s%s" % (prefix, line[:300]))
                 state["last"] = time.time()
         code = proc.wait()
         stop.set()
     return code
+
+
+def rea_via_mcp(session: Optional[McpSession], cmd: str, target: str, outfile: str,
+                out: Out) -> Optional[int]:
+    """Run one REA command through the MCP session and save its evidence to `outfile`.
+    Returns 0 on success, 1 when REA says it cannot do it here, or None when MCP failed for another
+    reason, so the caller uses the command line."""
+    if session is None:
+        return None
+    try:
+        doc = session.call(cmd, dict(MCP_ARGS.get(cmd, {}), path=os.path.abspath(target)))
+    except McpError as e:
+        if UNAVAILABLE in str(e):
+            with open(outfile, "w", encoding="utf-8") as f:
+                json.dump({"message": str(e)}, f)
+            return 1
+        out("  rea: MCP call failed (%s); using the rea command instead" % str(e)[:200])
+        return None
+    with open(outfile, "w", encoding="utf-8") as f:
+        json.dump(doc, f)
+    return 0
+
+
+def run_rea(session: Optional[McpSession], rea: str, cmd: str, target: str, outfile: str,
+            out: Out) -> int:
+    """One REA command: MCP first, the `rea` command line if MCP is unavailable."""
+    code = rea_via_mcp(session, cmd, target, outfile, out)
+    if code is not None:
+        return code
+    return run_to_file([rea, cmd, target, "--json"], outfile, out, "rea: ")
 
 
 def hide_jadx_noise(line: str) -> Optional[str]:
@@ -123,10 +159,14 @@ def exposure_summary(doc: Dict[str, Any]) -> str:
                                                for k, v in s.items()) or "no summary")
 
 
-def plan(kind: TargetKind, pom: bool = False) -> List[str]:
+def plan(kind: TargetKind, pom: bool = False, level: str = "deep") -> List[str]:
     steps = ["audit"]
     if kind == TargetKind.ANDROID_APK:
-        steps += ["signature", "package"]
+        steps += ["signature"]
+    if level != "deep":
+        return steps
+    if kind == TargetKind.ANDROID_APK:
+        steps += ["package"]
     if kind in ANDROID:
         steps += ["decompile"]
         if pom:
@@ -136,16 +176,38 @@ def plan(kind: TargetKind, pom: bool = False) -> List[str]:
     return steps
 
 
-def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False) -> Dict[str, Any]:
+def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False,
+             level: str = "deep") -> Dict[str, Any]:
+    """Run REA on a target. `standard` runs REA's release-exposure audit (and the APK signature);
+    `deep` adds the rest. REA is called through its MCP server (one background process), with the
+    command line as fallback."""
     kind = detect_kind(target)
     rea = rea_command()
     if not rea:
         raise DeepError("REA is not installed. Run `python3 -m area setup` first.")
     pom = find_pom(target) if kind in ANDROID else None
-    steps = plan(kind, pom is not None)
+    steps = plan(kind, pom is not None, level)
     os.makedirs(out_dir, exist_ok=True)
-    out("area deep: %s (%s), %d step(s), results in %s" % (os.path.basename(target), kind.value,
-                                                         len(steps), out_dir))
+    out("area %s: %s (%s), %d step(s), results in %s" % (
+        level, os.path.basename(target), kind.value, len(steps), out_dir))
+    session: Optional[McpSession] = McpSession(rea, out)
+    try:
+        session.start()
+        out("  rea: MCP server started")
+    except McpError as e:
+        out("  rea: MCP not available (%s); using the rea command" % e)
+        session.close()
+        session = None
+    try:
+        return _run_steps(target, out_dir, out, osv, kind, rea, pom, steps, session, level)
+    finally:
+        if session is not None:
+            session.close()
+
+
+def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind, rea: str,
+               pom: Optional[str], steps: List[str], session: Optional[McpSession],
+               level: str = "deep") -> Dict[str, Any]:
     findings: List[Dict[str, Any]] = []
     verdicts: List[Dict[str, Any]] = []
     coverage: List[str] = []
@@ -153,19 +215,23 @@ def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False) -> 
     t0 = time.time()
 
     def step(i: int, title: str) -> float:
-        out("[deep %d/%d] %s" % (i, len(steps), title))
+        out("[%s %d/%d] %s" % (level, i, len(steps), title))
         return time.time()
 
-    def done(name: str, started: float, ok: bool, note: str) -> None:
-        out("  %s %s in %.1fs" % ("done:" if ok else "FAILED:", note, time.time() - started))
-        log.append({"step": name, "ok": ok, "seconds": round(time.time() - started, 1),
-                    "note": note})
+    def done(name: str, started: float, ok: bool, note: str, skipped: bool = False) -> None:
+        label = "skipped:" if skipped else "done:" if ok else "FAILED:"
+        out("  %s %s in %.1fs" % (label, note, time.time() - started))
+        entry = {"step": name, "ok": ok or skipped, "seconds": round(time.time() - started, 1),
+                 "note": note}
+        if skipped:
+            entry["skipped"] = True
+        log.append(entry)
 
     for i, name in enumerate(steps, 1):
         if name == "audit":
             st = step(i, "REA release-exposure audit (what static analysis of the artifact recovers)")
             f = os.path.join(out_dir, "rea-audit-release-exposure.json")
-            code = run_to_file([rea, "audit-release-exposure", target, "--json"], f, out, "rea: ")
+            code = run_rea(session, rea, "audit-release-exposure", target, f, out)
             if code != 0:
                 done(name, st, False, "rea exited %d" % code)
                 continue
@@ -173,18 +239,34 @@ def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False) -> 
             found = exposure_findings(doc)
             findings += found
             done(name, st, True, "%s; %d exposed" % (exposure_summary(doc), len(found)))
-        elif name in ("signature", "package"):
-            cmd = "inspect-apk-signature" if name == "signature" else "inspect-android-package"
-            st = step(i, "REA %s (evidence saved, not interpreted yet)" % cmd)
-            f = os.path.join(out_dir, "rea-%s.json" % cmd)
-            code = run_to_file([rea, cmd, target, "--json"], f, out, "rea: ")
-            done(name, st, code == 0, "evidence in %s" % os.path.basename(f) if code == 0
-                 else "rea exited %d%s" % (code, rea_error(f)))
+        elif name == "signature":
+            st = step(i, "REA inspect-apk-signature (signing schemes and certificate)")
+            f = os.path.join(out_dir, "rea-inspect-apk-signature.json")
+            code = run_rea(session, rea, "inspect-apk-signature", target, f, out)
+            if code != 0:
+                done(name, st, False, "rea exited %d%s" % (code, rea_error(f)))
+                continue
+            found = signature_findings(_load(f))
+            findings += found
+            done(name, st, True, "%d signing finding(s); evidence in %s" % (
+                len(found), os.path.basename(f)))
+        elif name == "package":
+            st = step(i, "REA inspect-android-package (evidence saved, not interpreted yet)")
+            f = os.path.join(out_dir, "rea-inspect-android-package.json")
+            if not jadx_mcp_jar():
+                done(name, st, False, "needs the jadx-headless-mcp JAR. Run `python3 -m area setup`",
+                     skipped=True)
+                continue
+            code = run_rea(session, rea, "inspect-android-package", target, f, out)
+            if code != 0 and UNAVAILABLE in rea_error(f):
+                done(name, st, False, "REA cannot run it here%s" % rea_error(f), skipped=True)
+            else:
+                done(name, st, code == 0, "evidence in %s" % os.path.basename(f) if code == 0
+                     else "rea exited %d%s" % (code, rea_error(f)))
         elif name == "javascript":
             st = step(i, "REA analyze-javascript-application (evidence saved, not interpreted yet)")
             f = os.path.join(out_dir, "rea-analyze-javascript-application.json")
-            code = run_to_file([rea, "analyze-javascript-application", target, "--json"], f, out,
-                               "rea: ")
+            code = run_rea(session, rea, "analyze-javascript-application", target, f, out)
             done(name, st, code == 0, "evidence in %s" % os.path.basename(f) if code == 0
                  else "rea exited %d" % code)
         elif name == "dependencies":
@@ -258,8 +340,10 @@ def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False) -> 
         json.dump(payload, f, indent=2, ensure_ascii=False)
         f.write("\n")
     failed = [s["step"] for s in log if not s["ok"]]
-    out("area deep finished in %.0fs: %d finding(s), %d verdict(s), %d step(s) failed%s"
-        % (time.time() - t0, len(findings), len(verdicts), len(failed),
-           " (%s)" % ", ".join(failed) if failed else ""))
+    skipped = [s["step"] for s in log if s.get("skipped")]
+    out("area %s finished in %.0fs: %d finding(s), %d verdict(s), %d step(s) failed%s%s"
+        % (level, time.time() - t0, len(findings), len(verdicts), len(failed),
+           " (%s)" % ", ".join(failed) if failed else "",
+           ", %d skipped (%s)" % (len(skipped), ", ".join(skipped)) if skipped else ""))
     out("findings file: %s" % path)
     return payload

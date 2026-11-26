@@ -1071,14 +1071,18 @@
       "title": "Debug certificate, v1-only signature, minSdk 21",
       "vulnerable": "androiddebugkey",
       "hardened": "release key, v2 and v3, minSdk 26",
-      "class": "gap-static",
-      "rules": [],
-      "needles": [
-        "androiddebugkey"
+      "class": "decompiled",
+      "rules": [
+        "REA-SIG-001",
+        "REA-SIG-002"
       ],
-      "detected": false,
+      "needles": [
+        "Android Debug",
+        "v1"
+      ],
+      "detected": true,
       "implemented": true,
-      "note": "REA's inspect-apk-signature output is saved but not interpreted yet."
+      "note": "From REA's inspect-apk-signature (area standard and deep). minSdk is not checked yet."
     },
     {
       "id": "P01",

@@ -94,6 +94,19 @@ Files under `node_modules` are not judged as application code.
 | AREA-DOTNET-005 | No debugger detection found | anti_debug | medium | RESILIENCE-4 |
 | AREA-DOTNET-006 | Too few names to judge obfuscation (inconclusive) | obfuscation | info | none |
 
+## REA APK signature findings
+
+Read from REA's `inspect-apk-signature` evidence (area `standard` and `deep`, APK only). area reads the
+facts REA reports; it does not verify the signatures.
+
+| Id | Finding | Category | Severity | MASVS |
+|---|---|---|---|---|
+| REA-SIG-001 | APK is signed with the Android debug certificate | anti_tamper | high | RESILIENCE-2 |
+| REA-SIG-002 | APK uses only the v1 (JAR) signature scheme | anti_tamper | medium | RESILIENCE-2 |
+| REA-SIG-003 | No v3 signature: the signing key cannot be rotated | anti_tamper | low | RESILIENCE-2 |
+| REA-SIG-004 | Signature uses a SHA-1 or MD5 digest | anti_tamper | medium | RESILIENCE-2 |
+| REA-SIG-005 | Signing schemes disagree about the signer | anti_tamper | medium | RESILIENCE-2 |
+
 ## REA findings
 
 Ids look like `REA-XXX-001`. They are imported with `area import`, carry `source: "rea"`, and take

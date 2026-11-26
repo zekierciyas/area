@@ -31,9 +31,26 @@ def tool_path() -> str:
     return os.pathsep.join(parts + [os.environ.get("PATH", "")])
 
 
+JADX_MCP_VERSION = "0.7.1"
+JADX_MCP_JAR_NAME = "jadx-headless-mcp-%s-all.jar" % JADX_MCP_VERSION
+
+
+def jadx_mcp_jar() -> Optional[str]:
+    """Path of the jadx-headless-mcp JAR that `area setup` installs, or None. REA's Android package
+    inspection needs it. A path in REA_JADX_MCP_JAR wins."""
+    forced = os.environ.get("REA_JADX_MCP_JAR")
+    if forced:
+        return forced if os.path.isfile(forced) else None
+    jar = os.path.join(tools_dir(), "jadx-mcp", JADX_MCP_JAR_NAME)
+    return jar if os.path.isfile(jar) else None
+
+
 def tool_env() -> Dict[str, str]:
     env = dict(os.environ)
     env["PATH"] = tool_path()
+    jar = jadx_mcp_jar()
+    if jar:
+        env["REA_JADX_MCP_JAR"] = jar
     return env
 
 

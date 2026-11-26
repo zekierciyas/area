@@ -36,6 +36,13 @@ JADX_URL = "https://github.com/skylot/jadx/releases/download/v%s/jadx-%s.zip" % 
 # Matches the digest GitHub's release API reports for jadx-1.5.7.zip. None would mean: print the hash
 # and trust on first use.
 JADX_SHA256: Optional[str] = "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3"
+# REA's Android package inspection needs this JAR. REA itself does not download it. The version and
+# checksum are the ones REA names in its own error message and GitHub reports for the asset.
+JADX_MCP_VERSION = "0.7.1"
+JADX_MCP_NAME = "jadx-headless-mcp-%s-all.jar" % JADX_MCP_VERSION
+JADX_MCP_URL = "https://github.com/1013503897/jadx-headless-mcp/releases/download/v%s/%s" % (
+    JADX_MCP_VERSION, JADX_MCP_NAME)
+JADX_MCP_SHA256 = "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75"
 REA_SPEC = "rea-agents@6.10.1"
 MAX_DOWNLOAD = 300 * 1024 * 1024
 ALLOWED_HOSTS = ("nodejs.org", "github.com", "objects.githubusercontent.com",
@@ -252,7 +259,9 @@ def _write_wrapper(tools: str) -> None:
     with open(wrapper, "w") as f:
         f.write('#!/bin/sh\n# written by `area setup`: runs REA with the node and jadx in this folder\n'
                 'T="%s"\nPATH="$T/bin:$T/node/bin:$T/jadx/bin:$PATH"\nexport PATH\n'
-                'exec "$T/node/bin/node" "%s" "$@"\n' % (tools, entry))
+                '[ -f "$T/jadx-mcp/%s" ] && : "${REA_JADX_MCP_JAR:=$T/jadx-mcp/%s}" && '
+                'export REA_JADX_MCP_JAR\n'
+                'exec "$T/node/bin/node" "%s" "$@"\n' % (tools, JADX_MCP_NAME, JADX_MCP_NAME, entry))
     os.chmod(wrapper, 0o755)
 
 
@@ -263,12 +272,12 @@ def run_setup(out: Out = print, tools: Optional[str] = None,
     os.makedirs(tools, exist_ok=True)
     plat = node_platform()
     out("area setup: installing REA and what it needs into %s" % tools)
-    out("Nothing outside that folder is changed. Steps: Node.js, JADX, REA, check.")
+    out("Nothing outside that folder is changed. Steps: Node.js, JADX, jadx-headless-mcp, REA, check.")
     tmp = os.path.join(tools, "downloads")
     os.makedirs(tmp, exist_ok=True)
 
     # 1. Node.js
-    out("[setup 1/4] Node.js %s" % NODE_VERSION)
+    out("[setup 1/5] Node.js %s" % NODE_VERSION)
     if _node_ok(tools):
         out("  already installed and supported, skipping")
     else:
@@ -291,7 +300,7 @@ def run_setup(out: Out = print, tools: Optional[str] = None,
         out("  Node.js ready")
 
     # 2. JADX
-    out("[setup 2/4] JADX %s (needed to decompile Android targets)" % JADX_VERSION)
+    out("[setup 2/5] JADX %s (needed to decompile Android targets)" % JADX_VERSION)
     jadx = os.path.join(tools, "jadx", "bin", "jadx")
     if os.path.isfile(jadx):
         out("  already installed, skipping")
@@ -313,8 +322,26 @@ def run_setup(out: Out = print, tools: Optional[str] = None,
         os.remove(archive)
         out("  JADX ready")
 
-    # 3. REA
-    out("[setup 3/4] REA (%s)" % REA_SPEC)
+    # 3. jadx-headless-mcp JAR (REA's Android package inspection)
+    out("[setup 3/5] jadx-headless-mcp %s (REA's Android package inspection, about 40 MB)"
+        % JADX_MCP_VERSION)
+    jar = os.path.join(tools, "jadx-mcp", JADX_MCP_NAME)
+    if os.path.isfile(jar):
+        out("  already installed, skipping")
+    else:
+        os.makedirs(os.path.dirname(jar), exist_ok=True)
+        part = os.path.join(tmp, JADX_MCP_NAME)
+        digest = net_download(JADX_MCP_URL, part, out, JADX_MCP_NAME)
+        if digest != JADX_MCP_SHA256:
+            os.remove(part)
+            raise SetupError("checksum mismatch for %s (got %s, pinned %s)"
+                             % (JADX_MCP_NAME, digest, JADX_MCP_SHA256))
+        out("  checksum matches the pinned value")
+        shutil.move(part, jar)
+        out("  jadx-headless-mcp ready")
+
+    # 4. REA
+    out("[setup 4/5] REA (%s)" % REA_SPEC)
     entry = os.path.join(tools, "lib", "node_modules", "rea-agents", "scripts", "rea.mjs")
     if os.path.isfile(entry):
         out("  already installed, skipping")
@@ -327,11 +354,11 @@ def run_setup(out: Out = print, tools: Optional[str] = None,
         out("  REA installed")
     _write_wrapper(tools)
 
-    # 4. check
-    out("[setup 4/4] checking")
-    code = run_streamed([os.path.join(tools, "bin", "rea"), "--help"], out, "rea: ", tool_env())
+    # 5. check
+    out("[setup 5/5] checking")
+    code = run_streamed([os.path.join(tools, "bin", "rea"), "--version"], out, "rea: ", tool_env())
     if code != 0:
-        raise SetupError("`rea --help` failed (exit %d)" % code)
+        raise SetupError("`rea --version` failed (exit %d)" % code)
     shutil.rmtree(tmp, ignore_errors=True)
     out("area setup finished. REA command: %s" % os.path.join(tools, "bin", "rea"))
     out("Java (JDK) is also needed for Android targets. Check with: python3 -m area status <target>")

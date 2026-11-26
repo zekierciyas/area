@@ -107,15 +107,15 @@ class StatusAndNoticeTests(unittest.TestCase):
     def test_scan_prints_depth_note(self):
         err = io.StringIO()
         with redirect_stdout(io.StringIO()), redirect_stderr(err):
-            self.assertEqual(main(["scan", self.apk, "--authorized", "-o",
-                                   os.path.join(self.d, "s.json")]), 0)
+            self.assertEqual(main(["scan", self.apk, "--authorized", "--level", "quick",
+                                   "-o", os.path.join(self.d, "s.json")]), 0)
         self.assertIn("built-in analysis only", err.getvalue())
         self.assertIn("not a comprehensive audit", err.getvalue())
 
     def test_report_states_depth_until_rea_is_imported(self):
         sp = os.path.join(self.d, "s.json")
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            main(["scan", self.apk, "--authorized", "-o", sp])
+            main(["scan", self.apk, "--authorized", "--level", "quick", "-o", sp])
         with open(sp) as f:
             scan = json.load(f)
         md = render_markdown(scan)
@@ -141,12 +141,12 @@ class SkillFlowTests(unittest.TestCase):
         with open(os.path.join(root, "SKILL.md"), encoding="utf-8") as f:
             skill = f.read()
         for needle in ("Ask six questions with the AskUserQuestion tool",
-                       "REA deep analysis is not a question: it is mandatory",
+                       "REA is not a question: `area scan` starts REA by itself through its MCP server",
                        "### Standard flow", "### Showing progress", "the Monitor tool",
                        "A comprehensive audit includes the REA step",
                        "Do not present a built-in-only result as a finished audit",
                        "python3 -m area setup", "python3 -m area deep <target>",
-                       "REA deep analysis: not run", "area status <target>"):
+                       "REA analysis: not run", "area status <target>"):
             self.assertIn(needle, skill)
 
 

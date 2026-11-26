@@ -57,6 +57,7 @@ RULE_CONTROLS: Dict[str, List[str]] = {
     "AREA-OBF-001": [R3],
     "AREA-DEBUG-001": [R1, R4],
     "AREA-TAMPER-001": [R2, R1],
+    **{"REA-SIG-00%d" % i: [R2] for i in range(1, 6)},
     "AREA-NET-001": ["MASVS-NETWORK-2"],
     "IOS-001": [R4], "IOS-002": ["MASVS-NETWORK-1"], "IOS-003": ["MASVS-STORAGE-1"],
     "IOS-004": ["MASVS-PLATFORM-1"],

@@ -28,6 +28,10 @@ def run(argv, interactive=False, answers=(), choice=1, rea="/x/rea"):
         mock.patch.object(ui.Term, "confirm", lambda self, q, default=False, ask=None: next(answers)),
         mock.patch.object(ui.Term, "choose", lambda self, q, o, default=0, ask=None: choice),
     ]
+    from area import deep
+
+    if not isinstance(deep.run_deep, mock.Mock):  # a test that patched it keeps its own
+        patches.append(mock.patch("area.deep.run_deep", return_value=PAYLOAD))
     with contextlib.ExitStack() as st:
         for p in patches:
             st.enter_context(p)
@@ -55,7 +59,8 @@ class ScanLevelTests(unittest.TestCase):
         code, out, err = self.scan("--authorized")
         self.assertEqual(code, 0)
         self.assertIn("level standard", err)
-        self.assertEqual(self.checks(), ["manifest", "obfuscation", "pinning", "resilience", "secrets"])
+        self.assertEqual(self.checks(), ["manifest", "obfuscation", "pinning", "resilience", "secrets",
+                                         "rea"])
 
     def test_quick_runs_fewer_checks_than_standard(self):
         self.assertEqual(self.scan("--authorized", "--level", "quick")[0], 0)
@@ -67,10 +72,35 @@ class ScanLevelTests(unittest.TestCase):
         self.assertIn("level quick", err)
 
     def test_summary_names_both_scores_and_the_next_steps(self):
-        code, out, err = self.scan("--authorized")
+        code, out, err = self.scan("--authorized", "--level", "quick")
         for needle in ("RE resistance", "Dependency risk", "finding(s)", "Saved", "area findings", "area report",
                        "area fix", "not a comprehensive audit", "--level deep"):
             self.assertIn(needle, err)
+
+    def test_standard_runs_rea_in_the_background_and_quick_never_does(self):
+        with mock.patch("area.deep.run_deep", return_value=PAYLOAD) as rd:
+            self.assertEqual(self.scan("--authorized", "--level", "quick")[0], 0)
+            rd.assert_not_called()
+            code, _, err = self.scan("--authorized", "--level", "standard")
+        self.assertEqual(code, 0)
+        self.assertEqual(rd.call_args[1]["level"], "standard")
+        self.assertTrue(rd.call_args[0][1].endswith(".rea"))
+        self.assertIn("REA started in the background", err)
+        self.assertNotIn("not a comprehensive audit", err)
+        with open(self.out) as f:
+            self.assertEqual(json.load(f)["provenance"]["analysis_mode"], "hybrid")
+
+    def test_standard_without_rea_stays_built_in_without_failing(self):
+        code, _, err = self.scan("--authorized", "--level", "standard", rea=None)
+        self.assertEqual(code, 0)
+        self.assertIn("built-in only", err)
+        self.assertIn("not a comprehensive audit", err)
+
+    def test_standard_survives_a_rea_failure(self):
+        with mock.patch("area.deep.run_deep", side_effect=RuntimeError("boom")):
+            code, _, err = self.scan("--authorized", "--level", "standard")
+        self.assertEqual(code, 0)
+        self.assertIn("REA did not finish", err)
 
     def test_without_authorization_nothing_runs(self):
         code, out, err = self.scan()
@@ -245,3 +275,32 @@ class HelpTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ImplicitScanTests(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.apk = os.path.join(self.d, "a.apk")
+        make_apk(self.apk, build_axml(BAD_MANIFEST), dex_like(PLAIN_NAMES))
+        self.out = os.path.join(self.d, "s.json")
+
+    def test_a_path_alone_means_scan(self):
+        code, _, err = run([self.apk, "--authorized", "--level", "quick", "-o", self.out])
+        self.assertEqual(code, 0)
+        self.assertIn("level quick", err)
+        self.assertTrue(os.path.exists(self.out))
+
+    def test_a_command_name_wins_over_a_file_with_the_same_name(self):
+        cwd = os.getcwd()
+        os.chdir(self.d)
+        try:
+            open("findings", "w").close()
+            code, _, err = run(["findings", self.out])
+        finally:
+            os.chdir(cwd)
+        self.assertNotIn("level", err)  # not a scan
+
+    def test_unknown_word_is_still_an_error(self):
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(io.StringIO()):
+                run(["no-such-thing"])
