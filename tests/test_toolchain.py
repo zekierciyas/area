@@ -160,12 +160,19 @@ class DecompilerBuildTests(unittest.TestCase):
         self.assertNotIn("-isystem", " ".join(self.calls[0]))
         self.assertIn("-isystem /sdk/usr/include/c++/v1", " ".join(self.calls[1]))
 
-    def test_other_failures_stop_with_a_clear_error(self):
+    def test_other_failures_stop_with_a_clear_error_that_shows_the_compiler_message(self):
         def run(cmd, out, prefix, env, cwd=None, **kw):
-            out("some other error")
+            out("x.cc:1:1: error: something is wrong")
             return 2
-        with self.assertRaises(setup.SetupError):
+        with self.assertRaises(setup.SetupError) as cm:
             setup.make_decompiler(self.t, lambda s: None, run)
+        self.assertIn("something is wrong", str(cm.exception))
+
+    def test_a_failed_first_attempt_is_not_printed(self):
+        shown = []
+        setup.make_decompiler(self.t, shown.append, self.fake_run(True))
+        self.assertFalse(any("cstdint" in s for s in shown))
+        self.assertTrue(any("explicitly" in s for s in shown))
 
     def test_no_compiler_says_what_to_install(self):
         with mock.patch("area.setup.shutil.which", return_value=None):

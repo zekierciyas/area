@@ -281,6 +281,8 @@ class ReleaseBuildTests(unittest.TestCase):
     def test_name_based_rules_are_blind_without_the_mapping_and_say_so(self):
         for blind in ("REA-AUTH-003", "REA-AUTH-004"):
             self.assertNotIn(blind, self.ids)
+        # the one rule that needs no names still finds the PIN constant (m0.a: "1234".equals(str))
+        self.assertIn("REA-AUTH-005", self.ids)
         self.assertIn("REA-AUTH-003", self.scan["score"]["blind"]["rules"])
 
     def test_the_mapping_restores_names_and_the_blind_rules_run(self):
@@ -289,7 +291,7 @@ class ReleaseBuildTests(unittest.TestCase):
                            mapping=os.path.join(self.tmp, "release-flawed", "mapping.txt"))
         merged, _ = import_rea(run_scan(apk, authorized=True).to_dict(), payload)
         ids = {f["id"] for f in merged["findings"]}
-        for found in ("REA-AUTH-003", "REA-AUTH-004"):
+        for found in ("REA-AUTH-003", "REA-AUTH-004", "REA-BIZ-001"):
             self.assertIn(found, ids)
         self.assertNotIn("blind", merged["score"])
 

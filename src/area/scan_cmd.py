@@ -244,7 +244,7 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
             for st in bg.payload.get("steps", []):
                 t.info("REA %s: %s%s" % (st["step"], "skipped, " if st.get("skipped") else
                                          "" if st["ok"] else "FAILED, ", st["note"][:110]))
-            for line in rep.summary().splitlines():
+            for line in rep.summary(show_unknown=False).splitlines():
                 t.info(line)
 
     if isinstance(scan.get("method"), dict):

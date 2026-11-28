@@ -141,6 +141,7 @@ that depend on names (OTP, PIN, premium, isRooted) miss obfuscated code.
 | REA-AUTH-002 | JWT with algorithm none is accepted | secrets | high | AUTH-1 |
 | REA-AUTH-003 | PIN check has no attempt limit | secrets | medium | AUTH-2 |
 | REA-AUTH-004 | One-time code is checked on the device | secrets | medium | AUTH-3 |
+| REA-AUTH-005 | A short numeric code is compared with a constant | secrets | medium | AUTH-2 |
 | REA-BIZ-001 | Premium or license check is a value kept on the device | anti_tamper | medium | RESILIENCE-2 |
 | REA-REF-001 | Class is loaded by its plain name | obfuscation | low | RESILIENCE-3 |
 | REA-LOGIC-001 | A protection check is made but nothing acts on its result | anti_debug | medium | RESILIENCE-4 |

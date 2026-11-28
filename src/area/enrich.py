@@ -107,6 +107,7 @@ TABLE: Dict[str, Row] = {
     "REA-AUTH-001": ("CWE-798", "medium", ("the attacker has the package",), ""),
     "REA-AUTH-002": ("CWE-347", "high", ("the attacker can send a token to the checker",), ""),
     "REA-AUTH-003": ("CWE-307", "medium", ("the attacker has the device or its data",), ""),
+    "REA-AUTH-005": ("CWE-798", "medium", ("the attacker has the package",), ""),
     "REA-AUTH-004": ("CWE-602", "medium", ("the attacker can patch or hook the app",), ""),
     "REA-BIZ-001": ("CWE-602", "medium", ("the attacker can patch or hook the app",),
                     "Hook the check with Frida and see whether the paid feature unlocks."),

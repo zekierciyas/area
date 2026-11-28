@@ -265,6 +265,17 @@ Enrichment is deterministic and running it again changes nothing. A REA payload 
 `likelihood`, `preconditions`, `attacker_scenario`, `dynamic_check` and `needs_manual_verification`;
 area keeps them and computes the rest.
 
+## Obfuscated apps and the mapping file
+
+R8 renames classes, methods and fields. Rules that decide from names (`isRooted`, a PIN gate, `verifyOtp`,
+`isPremium`) cannot run then, and their silence is not a clean result. area measures how many names in the
+app's own code are readable. When most are not, the report lists the rules that could not run
+(`score.blind`) and the RE resistance score is capped at 89. `REA-AUTH-005` needs no names and still runs.
+
+`--mapping mapping.txt` (the file R8 writes next to the build) fixes this for an app you own. JADX restores
+class names from it; `src/area/code/mapping.py` restores method names in declarations and in the calls that
+clearly reach them. The map id in the file is compared with the APK's, and a mismatch is reported.
+
 ## The reviewer report
 
 `area report <scan.json> -f md|html|pdf|docx|sarif --audience reviewer` builds the full review from a deep

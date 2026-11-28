@@ -556,6 +556,15 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
                                 + mapping_args(mapping, target, out) + [target], out,
                                 "jadx: ", tool_env(), hide=hide_jadx_noise,
                                 timeout=BUDGET["decompile"])
+            if mapping:
+                from .code.mapping import restore_method_names
+
+                try:
+                    with open(mapping, encoding="utf-8", errors="replace") as mf:
+                        counts = restore_method_names(os.path.join(jdir, "sources"), mf.read())
+                    out("  method names restored: %(declarations)d declaration(s), %(calls)d call(s)" % counts)
+                except (OSError, ValueError) as e:
+                    out("  warning: method names were not restored (%s)" % e)
             try:
                 res = analyze_sources(jdir, inventory=kind != TargetKind.ANDROID_AAR,
                                   library=kind == TargetKind.ANDROID_AAR,

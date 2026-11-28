@@ -312,9 +312,7 @@ def make_decompiler(tools: str, out: Out, run: Optional[Callable[..., int]] = No
         lines: List[str] = []
 
         def sink(line: str) -> None:
-            lines.append(line)
-            if len(lines) % 40 == 1:
-                out(line)
+            lines.append(line)      # kept, not shown: the first attempt may fail by design (see below)
 
         code = run(["make", "-j", jobs, "OSDIR=" + osdir, "CXX=%s%s" % (cxx, extra)] + flags + ["ghidra_opt"],
                    sink, "make: ", tool_env(), cwd=cpp)
@@ -325,9 +323,10 @@ def make_decompiler(tools: str, out: Out, run: Optional[Callable[..., int]] = No
             sdk = subprocess.run(["xcrun", "--show-sdk-path"], capture_output=True, text=True).stdout.strip()
             if sdk:
                 extra = " -isystem %s/usr/include/c++/v1" % sdk
-                out("  retrying with the C++ library folder named explicitly")
+                out("  this compiler does not find the C++ library on its own, so its folder is named explicitly")
                 continue
-        raise SetupError("building the decompiler failed (exit %d)" % code)
+        tail = [ln.strip() for ln in lines if "error" in ln.lower()][-6:] or [ln.strip() for ln in lines][-6:]
+        raise SetupError("building the decompiler failed (exit %d):\n  %s" % (code, "\n  ".join(tail)))
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     shutil.copy2(os.path.join(cpp, "ghidra_opt"), dest)
     os.chmod(dest, 0o755)

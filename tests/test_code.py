@@ -182,6 +182,8 @@ CASES = {
                      cls('boolean f(String h) { if (h.contains("\\"alg\\":\\"none\\"")) { throw new SecurityException(); } return true; }')),
     "REA-AUTH-003": (cls('boolean check(String x) { return "4321".equals(x); }', name="PinGate"),
                      cls('int attempts; boolean check(String x) { attempts++; return MessageDigest.isEqual(h, x.getBytes()); }', name="PinGate")),
+    "REA-AUTH-005": (cls('static boolean a(String x) { return "4321".equals(x); }'),
+                     cls('static boolean a(String x) { return MessageDigest.isEqual(h, x.getBytes()); }')),
     "REA-AUTH-004": (cls("boolean verifyOtp(String x) { return x.equals(stored); }", name="OtpCheck"),
                      cls("boolean verifyOtp(String x) { return Backend.check(x); }", name="OtpCheck")),
     "REA-BIZ-001": (cls('boolean isPremium(Context c) { return c.getSharedPreferences("l", 0).getBoolean("premium", false); }'),

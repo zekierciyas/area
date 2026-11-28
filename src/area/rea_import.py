@@ -77,7 +77,10 @@ class ImportReport:
         self.chains: List[str] = []
         self.notes: int = 0
 
-    def summary(self) -> str:
+    def summary(self, show_unknown: bool = True) -> str:
+        """`show_unknown` False leaves out verdicts about findings the scan does not have. A scan's own REA
+        step sends those routinely (a pinning verdict when nothing was flagged); only a hand-written
+        findings file makes them worth a line."""
         lines = ["imported %d finding(s)" % len(self.added)]
         if self.confirmed or self.refuted or self.context:
             lines.append("verdicts: %d confirmed, %d refuted, %d context" % (
@@ -88,7 +91,7 @@ class ImportReport:
             lines.append("attack chains: %s" % ", ".join(self.chains))
         for ident, why in self.rejected:
             lines.append("rejected %s: %s" % (ident, why))
-        for ident in self.unknown_verdicts:
+        for ident in self.unknown_verdicts if show_unknown else []:
             lines.append("verdict ignored (no such finding): %s" % ident)
         return "\n".join(lines)
 

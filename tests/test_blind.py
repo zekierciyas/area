@@ -138,3 +138,60 @@ class MappingArgsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MethodNameRestoreTests(unittest.TestCase):
+    MAP = """# compiler: R8
+foo.License -> t:
+    1:22:java.lang.String demo(android.content.Context,foo.Backend):14:14 -> a
+    1:14:boolean isPremium(android.content.Context):10:10 -> b
+foo.Util -> u:
+    boolean check(java.lang.String) -> a
+    boolean check(java.lang.String,int) -> a
+    int count(java.util.List<java.lang.String>) -> b
+"""
+
+    def tree(self, files):
+        d = tempfile.mkdtemp()
+        for path, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
+            with open(os.path.join(d, path), "w") as f:
+                f.write(text)
+        return d
+
+    def test_mapping_parser(self):
+        from area.code.mapping import parse_mapping
+        m = parse_mapping(self.MAP)
+        self.assertEqual(m["foo.License"]["obf"], "t")
+        self.assertIn(("isPremium", ("Context",), "b"), m["foo.License"]["methods"])
+        self.assertIn(("count", ("List",), "b"), m["foo.Util"]["methods"])
+
+    def test_declarations_and_clear_calls_are_renamed(self):
+        from area.code.mapping import restore_method_names
+        d = self.tree({
+            "foo/License.java": "package foo;\npublic class License {\n  public static String a(Context c, Backend b) "
+                                "{ return \"x\" + b(c); }\n  public static boolean b(Context c) { return c.getBoolean(); }\n}\n",
+            "foo/Other.java": "package foo;\npublic class Other {\n  boolean f(Context c) { return License.b(c); }\n}\n"})
+        counts = restore_method_names(d, self.MAP)
+        self.assertEqual(counts["declarations"], 2)
+        a = open(os.path.join(d, "foo/License.java")).read()
+        self.assertIn("boolean isPremium(Context c)", a)
+        self.assertIn("String demo(Context c, Backend b)", a)
+        self.assertIn('"x" + isPremium(c)', a)
+        self.assertIn("License.isPremium(c)", open(os.path.join(d, "foo/Other.java")).read())
+
+    def test_overloads_are_told_apart_by_their_parameters(self):
+        from area.code.mapping import restore_method_names
+        d = self.tree({"foo/Util.java": "package foo;\npublic class Util {\n  boolean a(String s) { return true; }\n"
+                                        "  boolean a(String s, int n) { return false; }\n}\n"})
+        restore_method_names(d, self.MAP)
+        text = open(os.path.join(d, "foo/Util.java")).read()
+        self.assertIn("boolean check(String s) {", text)
+        self.assertIn("boolean check(String s, int n) {", text)
+
+    def test_nothing_else_changes(self):
+        from area.code.mapping import restore_method_names
+        src = "package foo;\npublic class Util {\n  // a comment with b(\n  int zzz() { return 1; }\n}\n"
+        d = self.tree({"foo/Util.java": src})
+        restore_method_names(d, self.MAP)
+        self.assertEqual(open(os.path.join(d, "foo/Util.java")).read(), src)

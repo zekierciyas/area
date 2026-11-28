@@ -52,6 +52,19 @@ class RuleFixtures(unittest.TestCase):
         self.assertNotIn("REA-STO-001", ids(sealed))
         self.assertIn("REA-STO-001", ids(plain))
 
+    def test_a_numeric_constant_check_is_found_without_names(self):
+        self.assertIn("REA-AUTH-005", ids(cls('static boolean a(String s) { return "1234".equals(s); }')))
+        self.assertIn("REA-AUTH-005", ids(cls('boolean x(String s) { return s.equals("483920"); }')))
+        # not a PIN check: other shapes
+        for src in ('boolean a(String s) { return "2024".equals(s); }',          # a year
+                    'boolean a(String s) { String t = foo(); return "1234".equals(t); }',   # not the argument
+                    'void a(String s) { "1234".equals(s); }',                    # not a boolean method
+                    'boolean a(String s) { return "abcd".equals(s); }'):         # not digits
+            self.assertNotIn("REA-AUTH-005", ids(cls(src)), src)
+        # the rules that read names own this case
+        self.assertNotIn("REA-AUTH-005", ids(cls('static boolean check(String s) { return "1234".equals(s); }',
+                                                 name="PinGate")))
+
     def test_chains(self):
         def f(i, sev="medium", file="x", snippet="s"):
             return {"id": i, "title": i, "category": "exposure", "severity": sev, "confidence": 0.9,

@@ -388,7 +388,7 @@ registers natives in JNI_OnLoad. Open items: `javascript` is still not read, and
 REA's memory allowance (`resource_constraint`); `flutter` and `il2cpp` have no real sample; the REA fuses
 evidence was taken from one installed Electron app, so only one real shape is tested.
 
-### Phase 20: name-based rules on obfuscated code (done except step 2)
+### Phase 20: name-based rules on obfuscated code (done)
 
 OTP, PIN, premium and root-check rules read names. R8 removes them.
 
@@ -407,9 +407,12 @@ a real flaw: the hardened demo scored 100/A on R8 code because the rules that wo
 run, and "coverage 100%" hid it. With the mapping the demo is checked in full. Fixes found on the way: a
 placeholder in the hardened demo's signature pin made the check always pass (now the build writes the real
 certificate hash), `REA-STO-001` flagged an encrypted value, `REA-LOGIC-002` read `signatureMatches` the wrong
-way round. Open: step 2 (structural rules that need no names, for example a parameter compared with a
-4 to 8 digit literal); `REA-BIZ-001` is still missed on the release demo even with the mapping; local variable
-and parameter names are not in a mapping, so rules on them stay partly blind.
+way round. Later: JADX restores class names from the mapping but not method names, so area does it itself
+(`code/mapping.py`: declarations, and calls that clearly reach them), which made `REA-BIZ-001` work on the
+release demo. `REA-AUTH-005` (a boolean method compares its argument with a 4 to 8 digit constant) needs no
+names and finds the PIN even without the mapping. Open: field names and local variable names are not
+restored (a mapping has no locals), so rules on them stay partly blind; calls through a variable of unknown
+type are not renamed.
 
 ### Phase 21: measured accuracy on real apps (needs the user)
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import List, Optional
 
-from .engine import Ctx, Hit, NET_HINT, Rule, class_hit, has_word, hit_at, literal
+from .engine import Ctx, Hit, NET_HINT, Rule, class_hit, has_word, hit_at, literal, param_names
 from .index import Index
 
 DEFAULT_CRED = {"admin", "root", "test", "demo", "guest", "user", "password", "passwd", "1234", "12345",
@@ -80,6 +80,30 @@ def pin_check(ix: Index, ctx: Ctx) -> List[Hit]:
     return hits
 
 
+def numeric_code_constant(ix: Index, ctx: Ctx) -> List[Hit]:
+    """A boolean method that compares its own parameter with a 4 to 8 digit constant. It needs no names, so
+    it still works when an obfuscator renamed everything. A PIN or code that a class named pin or otp
+    handles is reported by the rules that read names."""
+    hits = []
+    for m in ix.methods:
+        if "boolean" not in m.ret or m.name.startswith("<") or not m.params.strip():
+            continue
+        if has_word(m.cls.name + " " + m.name, *PIN_WORDS, *OTP_WORDS) or Index.is_library(m.cls.file.path):
+            continue
+        params = set(param_names(m.params))
+        for c in ix.calls(m):
+            lit = literal_compare(m.cls.file, c)
+            if lit is None or not re.fullmatch(r"\d{4,8}", lit) or re.fullmatch(r"(19|20)\d\d", lit):
+                continue
+            target = c.qual if c.qual and not c.qual.startswith('"') else (c.args[0] if c.args else "")
+            if any(re.fullmatch(r"%s" % re.escape(p), target.strip()) for p in params) or \
+                    (c.args and c.args[0].strip() in params):
+                hits.append(hit_at(m, c.line, "The method answers true when its argument equals the constant "
+                                              "%s. The constant is in the app, so anyone can read it." % lit,
+                                   sev="medium", conf=0.5))
+    return hits
+
+
 def otp_on_client(ix: Index, ctx: Ctx) -> List[Hit]:
     hits = []
     for m in ix.methods:
@@ -144,6 +168,13 @@ RULES = [
          "simply be read.", "Count failed attempts, add growing delays or a lock-out, compare in constant "
          "time, and bind the PIN to a Keystore key.", 0.6, "M", pin_check,
          limits="Judged from class names (pin, passcode, unlock). An attempt limit elsewhere is not seen."),
+    Rule("REA-AUTH-005", "A short numeric code is compared with a constant", "medium", "secrets",
+         "MASVS-AUTH-2",
+         "A 4 to 8 digit code that the app compares with a constant can be read from the code, so the check "
+         "protects nothing, and a short code can be tried in full.", "Do not keep the code in the app. Let "
+         "the server decide, or compare a hash made with a Keystore key.", 0.5, "M", numeric_code_constant,
+         limits="Needs no names, so it also works on obfuscated code. It cannot tell a PIN from another number "
+                "such as an error code, which is why confidence is low."),
     Rule("REA-AUTH-004", "One-time code is checked on the device", "medium", "secrets", "MASVS-AUTH-3",
          "If the app decides whether a code is right, a patched app or a hook on one method passes the "
          "check, and the code or its hash sits on the device.", "Send the code to the server and let the "
