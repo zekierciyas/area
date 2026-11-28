@@ -93,7 +93,7 @@ RULES: List[Tuple[str, str, "re.Pattern[str]", str, str, str, str, str, float, s
      "Leave these settings at their default (false).",
      "MASVS-PLATFORM-2", 0.85, "S"),
     ("REA-LOG-001", "Sensitive values may be logged",
-     re.compile(r"Log\.[dviwe]\([^;]*(?:password|passwd|token|secret|api[_-]?key|authorization)",
+     re.compile(r"Log\.[dviwe]\([^;]*(?:password|passwd|token|secret|api[_-]?key|authorization)(?![^;]*\.(?:length|size|isEmpty)\(\))",
                 re.I),
      "low", "storage",
      "Log output can be read on rooted devices and in bug reports.",

@@ -194,7 +194,8 @@ def exposure_summary(doc: Dict[str, Any]) -> str:
 # REA steps, in order, per target kind. `standard` runs the cheap ones; `deep` runs all of them.
 STANDARD_STEPS = ("audit", "signature", "package", "hardening")
 BUDGET = {"native-code": 1200, "audit": 300, "signature": 120, "package": 300, "jni": 300, "hardening": 120,
-          "il2cpp": 180, "flutter": 180, "javascript": 600, "fuses": 120}
+          "il2cpp": 180, "flutter": 180, "javascript": 600, "fuses": 120,
+          "decompile": 1200, "dependencies": 60}
 
 
 def plan(kind: TargetKind, pom: bool = False, level: str = "deep",
@@ -483,7 +484,8 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
                 continue
             jdir = os.path.join(out_dir, "jadx")
             code = run_streamed([jadx, "-d", jdir, "--no-res", "--log-level", "INFO", target], out,
-                                "jadx: ", tool_env(), hide=hide_jadx_noise)
+                                "jadx: ", tool_env(), hide=hide_jadx_noise,
+                                timeout=BUDGET["decompile"])
             try:
                 res = analyze_sources(jdir, inventory=kind != TargetKind.ANDROID_AAR,
                                   library=kind == TargetKind.ANDROID_AAR,
@@ -496,7 +498,10 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
             note = "%d sources checked, %d finding(s), %d verdict(s)" % (
                 res["files_scanned"], len([x for x in res["findings"] if x["severity"] != "info"]),
                 len(res["verdicts"]))
-            if code != 0:
+            if code == TIMED_OUT:
+                note += (" (jadx ran out of its %ds budget and was cancelled; the code it had written "
+                         "was analyzed, the rest is not covered)" % BUDGET["decompile"])
+            elif code != 0:
                 note += " (jadx reported errors, exit %d; partial output used)" % code
             done(name, st, True, note)
 

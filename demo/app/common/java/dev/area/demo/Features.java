@@ -23,7 +23,7 @@ public final class Features {
             PwdField.demo(c, b), Nav.demo(c, b), Unzip.demo(c, b), TokenBroadcast.demo(c, b),
             LocalServer.demo(c, b), JwtParse.demo(c, b), PinGate.demo(c, b), OtpGate.demo(c, b),
             License.demo(c, b), Creds.demo(c, b), Reflect.demo(c, b), NativeKey.demo(c, b),
-            MrtdSupport.demo(c, b), b.profile(token), b.pay(token, 499),
+            MrtdSupport.demo(c, b), SessionLog.demo(c, b), SafeSessionLog.demo(c, b), b.profile(token), b.pay(token, 499),
         };
         for (String p : parts) {
             sb.append(p).append('\n');

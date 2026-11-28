@@ -29,7 +29,7 @@ def flow_dicts(h: SinkHit) -> List[Dict[str, object]]:
 def _hit(h: SinkHit, note: str, sev=None, conf=None) -> Hit:
     sink = h.steps[-1]
     return Hit(h.path, h.line, format_flow(h), note, sev, conf, Index.is_library(h.path),
-               flow=flow_dicts(h))
+               flow=flow_dicts(h), label=sink.method)
 
 
 def flows(ix: Index, ctx: Ctx) -> List[SinkHit]:
@@ -158,8 +158,9 @@ COVERED_BY_FLOW = {
 
 
 def covered(ix: Index, ctx: Ctx) -> Dict[str, Set[Tuple[str, int]]]:
-    """Per heuristic rule id, the (file, line) places a flow already reports."""
+    """Per heuristic rule id, the (file, line) places a flow already judged: a proven flow replaces the
+    heuristic, and a guarded one shows the check sits upstream, so the heuristic is wrong there too."""
     out: Dict[str, Set[Tuple[str, int]]] = {}
     for rid, kinds in COVERED_BY_FLOW.items():
-        out[rid] = {(h.path, h.line) for h in flows(ix, ctx) if h.kind in kinds and not h.guarded}
+        out[rid] = {(h.path, h.line) for h in flows(ix, ctx) if h.kind in kinds}
     return out

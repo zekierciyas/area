@@ -655,9 +655,9 @@
       "needles": [
         "MrtdSupport"
       ],
-      "detected": true,
+      "detected": false,
       "implemented": true,
-      "note": "Known false alarm: reported at info with an eMRTD note, in both variants."
+      "note": "Reported at info with an eMRTD note in both variants. An info finding is not an alarm."
     },
     {
       "id": "N01",
@@ -1171,6 +1171,113 @@
       "detected": true,
       "implemented": true,
       "note": "From REA's inspect-apk-signature and inspect-android-package (area standard and deep)."
+    },
+    {
+      "id": "V01",
+      "group": "webview",
+      "title": "Link parameter reaches a WebView through a helper (LinkRouter, PageHost)",
+      "vulnerable": "getQueryParameter -> PageHost.show -> loadUrl, no check",
+      "hardened": "https and host allow-list before the call",
+      "class": "decompiled",
+      "rules": [
+        "REA-FLOW-001"
+      ],
+      "needles": [
+        "LinkRouter",
+        "PageHost"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": "Three methods deep: LinkActivity.onCreate, LinkRouter.route, PageHost.show."
+    },
+    {
+      "id": "V02",
+      "group": "android",
+      "title": "Intent extra decides a file name (Exporter)",
+      "vulnerable": "new File(filesDir, extra)",
+      "hardened": "canonical path check",
+      "class": "decompiled",
+      "rules": [
+        "REA-FLOW-003"
+      ],
+      "needles": [
+        "Exporter"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "V03",
+      "group": "storage",
+      "title": "Token read back from preferences is logged (SessionLog)",
+      "vulnerable": "Log.i(\"restored \" + prefs.getString(\"token\"))",
+      "hardened": "logs only the length",
+      "class": "decompiled",
+      "rules": [
+        "REA-FLOW-006"
+      ],
+      "needles": [
+        "SessionLog"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": "The secret is named only by the preference key, not by a variable."
+    },
+    {
+      "id": "D01",
+      "group": "decoy",
+      "title": "Same link route with a host allow-list (SafeLinkRouter)",
+      "vulnerable": "allow-list in the path",
+      "hardened": "same",
+      "class": "decoy",
+      "rules": [
+        "REA-FLOW-001",
+        "REA-WEB-003"
+      ],
+      "needles": [
+        "SafeLinkRouter"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "A check sits between the source and the sink. It must not be reported."
+    },
+    {
+      "id": "D02",
+      "group": "decoy",
+      "title": "Same export with a canonical path check (SafeExporter)",
+      "vulnerable": "canonical check in the path",
+      "hardened": "same",
+      "class": "decoy",
+      "rules": [
+        "REA-FLOW-003",
+        "REA-IPC-004",
+        "REA-IPC-005"
+      ],
+      "needles": [
+        "SafeExporter"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "D03",
+      "group": "decoy",
+      "title": "Logs only the length of the token (SafeSessionLog)",
+      "vulnerable": "token.length()",
+      "hardened": "same",
+      "class": "decoy",
+      "rules": [
+        "REA-FLOW-006",
+        "REA-LOG-001"
+      ],
+      "needles": [
+        "SafeSessionLog"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": ""
     },
     {
       "id": "P01",

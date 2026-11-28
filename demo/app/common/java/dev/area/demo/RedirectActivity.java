@@ -8,6 +8,12 @@ public class RedirectActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Nav.forward(this, getIntent());
+        try {
+            Exporter.save(this, getIntent());
+            SafeExporter.save(this, getIntent());
+        } catch (java.io.IOException e) {
+            finish();
+        }
         finish();
     }
 }

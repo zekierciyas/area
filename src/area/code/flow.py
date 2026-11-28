@@ -42,6 +42,8 @@ SENSITIVE_CALLS = {"login", "getToken", "getAccessToken", "getRefreshToken", "ge
                    "getApiKey", "getSessionId", "getAuthToken", "authenticate", "signIn", "getCredentials"}
 SENS_ID = re.compile(r"(?i)^\w*(token|password|passwd|secret|apikey|api_key|credential|privatekey|"
                      r"sessionid)\w*$")
+STORE_READS = {"getString", "getStringSet"}
+SENS_KEY = re.compile(r"(?i)(token|password|passwd|secret|api_?key|credential|private_?key|session_?id)")
 SENS_ID_NOT = re.compile(r"(?i)tokeniz|tokentype|tokencount|tokenlen|secretary|isempty|hasToken|expire")
 # calls whose result is only a size, a flag or a number: the value is not carried through
 KILL = {"length", "size", "isEmpty", "equals", "equalsIgnoreCase", "hashCode", "contains", "startsWith",
@@ -381,6 +383,9 @@ class Analysis:
             elif name in SENSITIVE_CALLS:
                 out.append(Origin("sensitive", "data", (step("source", "secret returned by %s(): %s" % (
                     name, line_text(t.line))),)))
+            elif name in STORE_READS and c is not None and c.arg_toks and self.secret_key(fi, c):
+                out.append(Origin("sensitive", "data", (step("source", "secret read back from storage: "
+                                                             + line_text(t.line)),)))
         if c is None:
             return out
         # a call carries the value of its receiver and arguments, unless it is a known reducer
@@ -413,6 +418,15 @@ class Analysis:
                        else o for o in carried]
         out.extend(carried)
         return out
+
+    @staticmethod
+    def secret_key(fi, c) -> bool:
+        """Is the first argument a string literal that names a secret ("token", "password", ...)?"""
+        x, y = c.arg_toks[0]
+        if x != y or fi.toks[x].kind != "str":
+            return False
+        key = fi.toks[x].val.strip('"')
+        return bool(SENS_KEY.search(key)) and not SENS_ID_NOT.search(key)
 
     def eval_receiver(self, fi, c, env) -> List[Origin]:
         toks = fi.toks
@@ -491,6 +505,12 @@ class Analysis:
                     name = toks[lhs_i].val
                     origins = eval_expr(eq + 1, sb)
                     rhs_line = toks[eq].line
+                    if not origins and not summary_mode and SENS_ID.match(name) \
+                            and not SENS_ID_NOT.search(name) and any(
+                                c.kind == "call" and eq < c.tok <= sb for c in stmt_calls):
+                        # a variable named token or password that is filled from a call holds a secret
+                        origins = [Origin("sensitive", "data", (Step(fi.path, toks[eq].line, mname, "source",
+                                                                      "variable %s holds a secret" % name),))]
                     if origins:
                         stepped = [o.with_step(Step(fi.path, rhs_line, mname, "assign",
                                                     line_text(rhs_line))) for o in origins]

@@ -290,7 +290,7 @@ reads URLs from the code, not from resources; section 8 shows OSV results only w
 "possible" topic checklist says "no finding (not proof)" for areas no rule covers yet (feature flags);
 `native-code` was skipped on the demo (REA could not decompile), so section 2 lists it as a gap.
 
-### Phase 16: ground truth and real apps
+### Phase 16: ground truth and real apps (done, with open items)
 
 1. Raise the ratchet in `demo/ground_truth.py` step by step. Targets: at least 58 of 65 on the
    vulnerable app, 0 of 4 decoys reported, hardened app grade A with 0 findings above info.
@@ -300,7 +300,15 @@ reads URLs from the code, not from resources; section 8 shows OSV results only w
 4. `scripts/real_world_check.py` runs the owned real apps and writes a stable summary. Review the
    findings by hand once, then keep the confirmed ones as regression fixtures.
 
-### Phase 17: quality gates
+Done: 68 first-version and version 2 items, 67 found with the NDK (63 without it), 0 of 7 decoys
+reported, hardened A with nothing above info; `demo/samples.py` (iOS and Electron); `scripts/real_world_check.py`.
+Open items: no real-app fixtures are saved yet, because that needs you to review the findings of your own
+apps once; several flows under one rule are still one finding with `also:` lines (each flow should be its
+own finding; scoring would change); the numbers are for demo apps written next to the rules, so
+they overstate real coverage; V01 to V03 were planted after the rules, but the engine had to be
+extended (secrets named by a preference key, guarded flows suppress the single-method rules) to find them.
+
+### Phase 17: quality gates (done, with open items)
 
 - Same target gives the same output (order, ids, score). Time budget per level: `quick` seconds,
   `standard` under a minute, `deep` minutes, with progress.
@@ -308,6 +316,14 @@ reads URLs from the code, not from resources; section 8 shows OSV results only w
 - A fake MCP server covers REA success, tool error, timeout and crash. Golden report tests for
   Markdown and SARIF.
 - Release check: the demo ratchet may only move up, tests pass, docs match `--help`.
+
+Done: `tests/test_quality.py` (determinism across hash seeds, time budgets, fake MCP ok, noise, tool error, empty,
+crash and hang, golden Markdown and SARIF), `tests/test_rule_coverage.py` and `test_rule_fixtures.py`,
+`scripts/release_check.py` (ratchet only up), `docs/quality.md`. JADX had no time limit; it now has a
+1200 s budget and partial output is analyzed. Open items: 9 rules still have no test (listed in
+`KNOWN_UNCOVERED`); the negative fixture is only required by convention, not by the gate; the time
+budgets are upper bounds, there is no measured "standard under a minute" test with a real REA; the PDF
+and DOCX have no golden files (binary); the release check compares with a commit, not with a tag.
 
 ### Order and risks
 

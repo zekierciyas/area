@@ -198,11 +198,13 @@ def safe_extract_zip(archive: str, dest: str, strip: int = 1) -> int:
 
 def run_streamed(cmd: List[str], out: Out, prefix: str, env: Dict[str, str],
                  heartbeat: float = 10.0,
-                 hide: Optional[Callable[[str], Optional[str]]] = None) -> int:
+                 hide: Optional[Callable[[str], Optional[str]]] = None,
+                 timeout: Optional[float] = None) -> int:
     """Run a command, print its output lines live, and a heartbeat while it is quiet.
 
     `hide` classifies a line: a label means the line is counted and not shown, None means show it.
-    The counts are printed at the end, so noisy tools stay readable but nothing is silent."""
+    The counts are printed at the end, so noisy tools stay readable but nothing is silent.
+    After `timeout` seconds the command is killed and 124 is returned."""
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                             env=env, bufsize=1)
     state = {"last": time.time()}
@@ -211,6 +213,9 @@ def run_streamed(cmd: List[str], out: Out, prefix: str, env: Dict[str, str],
 
     def beat() -> None:
         while not stop.wait(1.0):
+            if timeout and time.time() - start > timeout and proc.poll() is None:
+                state["timed_out"] = True
+                proc.kill()
             if time.time() - state["last"] >= heartbeat:
                 out("  %s... still running (%ds)" % (prefix, time.time() - start))
                 state["last"] = time.time()
@@ -234,7 +239,7 @@ def run_streamed(cmd: List[str], out: Out, prefix: str, env: Dict[str, str],
     if hidden:
         out("  %slines not shown: %s" % (prefix, ", ".join("%d %s" % (n, k)
                                                            for k, n in sorted(hidden.items()))))
-    return code
+    return 124 if state.get("timed_out") else code
 
 
 def _node_ok(tools: str) -> bool:

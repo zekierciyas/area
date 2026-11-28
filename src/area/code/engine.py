@@ -37,6 +37,7 @@ class Hit:
     confidence: Optional[float] = None
     library_code: bool = False
     flow: Optional[List[Dict[str, Any]]] = None
+    label: str = ""             # the method the hit is in, shown in the "also" list
 
 
 @dataclass
@@ -105,7 +106,8 @@ def run_rules(index: Index, rules: List[Rule], ctx: Ctx,
                 unique.append(x)
         rated = unique
         _, _, path, line, sev, conf, note, h = rated[0]
-        others = ["also: %s:%d (%s)" % (x[2], x[3], x[4]) for x in rated[1:6]]
+        others = ["also: %s:%d%s (%s)" % (x[2], x[3], " " + x[7].label if x[7].label else "", x[4])
+                  for x in rated[1:6]]
         if len(rated) > 6:
             others.append("(+%d more place(s))" % (len(rated) - 6))
         snippet = "\n".join([h.snippet] + others)

@@ -188,6 +188,23 @@ class BuiltApkTests(unittest.TestCase):
                                      r["id"], r["title"], "detect it" if r["actual"] else "miss it",
                                      "detect" if r["expected"] else "miss"))
 
+    def test_phase_16_targets(self):
+        """At least 58 of 65 first-version weaknesses (the build here has no NDK library, so 63 of 65
+        count), no decoy reported, and the planted flows of version 2 found."""
+        sm = evaluate.summarize(evaluate.evaluate_vulnerable(self.merged["vulnerable"], self.expected))
+        self.assertGreaterEqual(sm["found"], 58)
+        self.assertEqual(sm["false_alarms"], 0)
+        self.assertGreaterEqual(sm["decoys"], 7)
+        rows = {r["id"]: r for r in evaluate.evaluate_vulnerable(self.merged["vulnerable"], self.expected)}
+        for ident in ("V01", "V02", "V03"):
+            self.assertTrue(rows[ident]["actual"], ident)
+        for ident in ("D01", "D02", "D03"):
+            self.assertFalse(rows[ident]["actual"], ident)
+        h = self.merged["hardened"]["score"]
+        self.assertEqual(h["grade"], "A")
+        loud = [f for f in self.merged["hardened"]["findings"] if f["severity"] != "info"]
+        self.assertEqual(loud, [])
+
     def test_vulnerable_scores_badly(self):
         s = self.merged["vulnerable"]["score"]
         want = self.expected["scores"]["vulnerable"]

@@ -8,6 +8,8 @@ public class LinkActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         DeepLinkWeb.open(this, getIntent().getData());
+        LinkRouter.route(this, getIntent().getData());
+        SafeLinkRouter.route(this, getIntent().getData());
         finish();
     }
 }

@@ -11,8 +11,12 @@ def load_expected() -> Dict[str, Any]:
         return json.load(f)
 
 
-def _text(f: Dict[str, Any]) -> str:
-    return f["evidence"]["file"] + "\n" + f["evidence"]["snippet"]
+def _text(f: Dict[str, Any], decoy: bool = False) -> str:
+    snippet = f["evidence"]["snippet"]
+    if decoy:       # "also: ... (info)" says a place was seen and rated as a note, not as a finding
+        snippet = "\n".join(ln for ln in snippet.split("\n")
+                            if not (ln.startswith("also: ") and ln.endswith("(info)")))
+    return f["evidence"]["file"] + "\n" + snippet
 
 
 def detection(findings: List[Dict[str, Any]], item: Dict[str, Any]) -> bool:
@@ -22,7 +26,7 @@ def detection(findings: List[Dict[str, Any]], item: Dict[str, Any]) -> bool:
             continue
         if item["rules"] and f["id"] not in item["rules"]:
             continue
-        if item["needles"] and not any(n in _text(f) for n in item["needles"]):
+        if item["needles"] and not any(n in _text(f, item["class"] == "decoy") for n in item["needles"]):
             continue
         if item["rules"] or item["needles"]:
             return True

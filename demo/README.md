@@ -68,3 +68,33 @@ Writing the ground truth first and scanning second showed real defects in area, 
   judged to have too few classes. Class names now come from the dex tables.
 - The hardened build needed optimization off to keep enough classes. With it on, R8 merges them and
   area says "too few classes" (item P04, not fixed yet).
+
+## Version 2: planted flows and decoys
+
+Three flows cross method boundaries on purpose, each with a matching decoy that has a check in the path
+(`SafeLinkRouter`, `SafeExporter`, `SafeSessionLog`, present in both variants):
+
+| Item | Flow | Decoy |
+|---|---|---|
+| V01 | link parameter, `LinkRouter.route`, `PageHost.show`, `loadUrl` | D01 host allow-list |
+| V02 | intent extra, `Exporter.save`, `new File(dir, name)` | D02 canonical path check |
+| V03 | `getString("token")`, `Log.i` | D03 logs only `token.length()` |
+
+A decoy counts as a false alarm only when it is reported above info (an `also: ... (info)` line or an
+info finding is a note, not an alarm). The targets, checked by `tests/test_demo.py`: at least 58 of the
+first 65 weaknesses found, no decoy reported, and the hardened app at grade A with nothing above info.
+
+## Other target kinds
+
+`python3 demo/samples.py out/demo/samples` writes a weak and a hardened iOS IPA and Electron asar, and
+`SAMPLES` says what each must report (`tests/test_samples.py`). The native cases are R08 in the Android
+apps: a library with symbols and no stack protector, and a stripped one with it. They need the NDK, so
+the test build skips them and R08 stays `detected=False` there.
+
+## Real apps
+
+`python3 scripts/real_world_check.py <your apps> --level deep --save tests/fixtures/real` writes a stable
+summary per app (no timestamps or paths). Review the findings by hand once, keep the confirmed summary,
+and run with `--check tests/fixtures/real` later: it exits 1 on any new or missing finding or changed
+score.
+

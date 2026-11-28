@@ -15,8 +15,8 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 
 ## Summary
 
-- Items in version 1: 65 real weaknesses and 4 decoys.
-- Expected to be detected today: **63 of 65 (97%)**.
+- Items in version 1: 68 real weaknesses and 7 decoys.
+- Expected to be detected today: **66 of 68 (97%)**.
 - Expected scores: vulnerable at most 59 (grade F). Hardened at least 90 (grade A) with at least 95% coverage.
 - The hardened variant may still report: `REA-CRY-002` (info, the eMRTD decoy (C10)); `REA-SDK-002` (info, library inventory of the APK).
 
@@ -48,6 +48,9 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 | S02 | Token written to the log (LogSink) | Log.d("auth", "token=" + token) | no sensitive value logged | REA/JADX rule | **detected** (REA-LOG-001, REA-FLOW-006) |
 | S03 | Token written to external storage (ExtStore) | getExternalStorageDirectory() | internal files dir | REA/JADX rule | **detected** (REA-STO-003) |
 | S04 | Token copied to the clipboard (ClipHelper) | ClipboardManager.setPrimaryClip | no clipboard use | REA/JADX rule | **detected** (REA-STO-004, REA-FLOW-008) |
+| V03 | Token read back from preferences is logged (SessionLog) | Log.i("restored " + prefs.getString("token")) | logs only the length | REA/JADX rule | **detected** (REA-FLOW-006) |
+
+- **V03**: The secret is named only by the preference key, not by a variable.
 
 ## Secrets
 
@@ -101,6 +104,9 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 | W01 | File access from file URLs (FileAccessWeb) | setAllowFileAccessFromFileURLs(true) | defaults | REA/JADX rule | **detected** (REA-WEB-001) |
 | W02 | JavaScript bridge exposes the token (JsBridge) | addJavascriptInterface | no bridge | REA/JADX rule | **detected** (REA-WEB-002) |
 | W03 | Untrusted URL loaded (DeepLinkWeb) | loadUrl(intent data) | https and host allow-list | REA/JADX rule | **detected** (REA-WEB-003, REA-FLOW-001) |
+| V01 | Link parameter reaches a WebView through a helper (LinkRouter, PageHost) | getQueryParameter -> PageHost.show -> loadUrl, no check | https and host allow-list before the call | REA/JADX rule | **detected** (REA-FLOW-001) |
+
+- **V01**: Three methods deep: LinkActivity.onCreate, LinkRouter.route, PageHost.show.
 
 ## Android-specific
 
@@ -112,6 +118,7 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 | X04 | Password field without suggestion flags (PwdField) | TEXT_VARIATION_PASSWORD | plus TYPE_TEXT_FLAG_NO_SUGGESTIONS | REA/JADX rule | **detected** (REA-STO-005, REA-STO-006) |
 | X05 | Local HTTP server on every interface (LocalServer) | new ServerSocket(8080) | loopback only | REA/JADX rule | **detected** (REA-NET-006) |
 | X06 | Path traversal in the provider (NotesProvider.openFile) | new File(dir, uri.getPath()) | canonical path check | REA/JADX rule | **detected** (REA-IPC-004, REA-FLOW-003) |
+| V02 | Intent extra decides a file name (Exporter) | new File(filesDir, extra) | canonical path check | REA/JADX rule | **detected** (REA-FLOW-003) |
 
 ## Authentication
 
@@ -149,13 +156,17 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 |---|---|---|---|---|---|
 | M10 | Launcher activity is exported (MainActivity) | exported="true" (required) | exported="true" (required) | decoy | not reported (correct) |
 | K10 | Placeholder instead of a key (Secrets) | "YOUR_API_KEY_HERE" | same | decoy | not reported (correct) |
-| C10 | SHA-1 in eMRTD code (MrtdSupport) | ICAO 9303 requires SHA-1 | same | decoy | flagged today (known false alarm) |
+| C10 | SHA-1 in eMRTD code (MrtdSupport) | ICAO 9303 requires SHA-1 | same | decoy | not reported (correct) |
 | N09 | Trust manager that does validate (StrictTrust) | throws CertificateException | same | decoy | not reported (correct) |
+| D01 | Same link route with a host allow-list (SafeLinkRouter) | allow-list in the path | same | decoy | not reported (correct) |
+| D02 | Same export with a canonical path check (SafeExporter) | canonical check in the path | same | decoy | not reported (correct) |
+| D03 | Logs only the length of the token (SafeSessionLog) | token.length() | same | decoy | not reported (correct) |
 
 - **M10**: A launcher activity must be exported. It must not appear in the finding.
 - **K10**: Must not be reported as a secret.
-- **C10**: Known false alarm: reported at info with an eMRTD note, in both variants.
+- **C10**: Reported at info with an eMRTD note in both variants. An info finding is not an alarm.
 - **N09**: Must not be reported by the trust-manager rule.
+- **D01**: A check sits between the source and the sink. It must not be reported.
 
 ## Third-party
 
