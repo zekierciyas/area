@@ -237,7 +237,7 @@
         "artifact": "a.apk",
         "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
         "analysisMode": "hybrid",
-        "scoringVersion": 4,
+        "scoringVersion": 5,
         "reResistance": 59,
         "reResistanceGrade": "F",
         "dependencyRisk": null,

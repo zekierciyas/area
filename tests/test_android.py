@@ -190,11 +190,11 @@ class ReportTests(unittest.TestCase):
         make_apk(apk, build_axml(BAD_MANIFEST), dex_like(PLAIN_NAMES))
         js = os.path.join(d, "s.json")
         md = os.path.join(d, "r.md")
-        self.assertEqual(main(["scan", apk, "--authorized", "-o", js]), 0)
+        self.assertEqual(main(["scan", apk, "--authorized", "--level", "quick", "-o", js]), 0)
         self.assertEqual(main(["report", js, "-o", md]), 0)
         text = open(md, encoding="utf-8").read()
         for needle in ("# Reverse-Engineering Resistance Report", "Overall score",
-                       "## Quick wins", "AREA-MANIFEST-001", "Not assessed: Third-party code",
+                       "## Quick wins", "AREA-MANIFEST-001", "Not assessed: Anti-tamper, Third-party code",
                        "## Scope and limitations"):
             self.assertIn(needle, text)
         self.assertEqual(main(["report", js, "-f", "pdf"]), 2)

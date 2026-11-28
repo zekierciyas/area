@@ -16,6 +16,11 @@ public final class NativeKey {
 
     static native String key();
 
+    /** R11 and R12: native methods with an unbounded copy and a command built from the argument. */
+    static native int copy(String s);
+
+    static native int run(String s);
+
     public static String demo(Context c, Backend b) {
         try {
             return "native key " + key().length();

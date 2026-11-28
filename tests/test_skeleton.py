@@ -86,7 +86,7 @@ class ScanTests(unittest.TestCase):
 
     def test_cli_writes_json(self):
         out = os.path.join(self.d, "o.json")
-        self.assertEqual(main(["scan", self.f, "--authorized", "-o", out]), 0)
+        self.assertEqual(main(["scan", self.f, "--authorized", "--level", "quick", "-o", out]), 0)
         self.assertEqual(json.load(open(out))["schema_version"], 3)
 
     def test_unreadable_target_exits_2(self):

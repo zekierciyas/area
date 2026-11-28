@@ -27,7 +27,16 @@ VARIANTS = {
                                   "-Wl,-z,relro,-z,now"],
                  "sign": ["--v1-signing-enabled", "false", "--v2-signing-enabled", "true",
                           "--v3-signing-enabled", "true", "--v4-signing-enabled", "false"]},
+    # A release-mode build of the vulnerable code: not debuggable, R8, a release key, v2 and v3 signatures.
+    # The weaknesses stay, so it tests what area finds in code that names no longer explain.
+    "release-flawed": {"base": "vulnerable", "min_sdk": 26, "target_sdk": 33, "obfuscate": True,
+                       "proguard": "hardened", "strip_debuggable": True,
+                       "native_flags": ["-O2", "-fvisibility=hidden"],
+                       "sign": ["--v1-signing-enabled", "false", "--v2-signing-enabled", "true",
+                                "--v3-signing-enabled", "true", "--v4-signing-enabled", "false"]},
 }
+DEFAULT_VARIANTS = ("vulnerable", "hardened")
+
 
 class BuildError(Exception):
     pass
@@ -119,10 +128,19 @@ def ensure_key(tools_out, variant):
     return ks, alias, pw
 
 
+def cert_sha256(ks, alias, pw):
+    """SHA-256 of the key's certificate, lower-case hex without colons (what the integrity check computes)."""
+    out = run(["keytool", "-list", "-v", "-keystore", ks, "-alias", alias, "-storepass", pw], what="keytool")
+    m = re.search(r"SHA-?256:\s*([0-9A-Fa-f:]{95})", out)
+    if not m:
+        raise BuildError("keytool printed no SHA-256 for %s" % alias)
+    return m.group(1).replace(":", "").lower()
+
+
 def build_native(clang, variant, work, log):
     cfg = VARIANTS[variant]
     out = os.path.join(work, "libdemo.so")
-    src = os.path.join(APP, variant, "native", "demo.c")
+    src = os.path.join(APP, cfg.get("base", variant), "native", "demo.c")
     run([clang, "-shared", "-fPIC", "-o", out, src] + cfg["native_flags"], what="clang")
     log("  native library built: %d bytes" % os.path.getsize(out))
     return out
@@ -145,7 +163,7 @@ def build_variant(variant, out_root, tools, clang, skip_native):
     shutil.rmtree(work, ignore_errors=True)
     for d in ("res", "assets", "gen", "classes", "dex"):
         os.makedirs(os.path.join(work, d))
-    vdir = os.path.join(APP, variant)
+    vdir = os.path.join(APP, cfg.get("base", variant))
     copy_tree(os.path.join(vdir, "res"), os.path.join(work, "res"))
     copy_tree(os.path.join(vdir, "assets"), os.path.join(work, "assets"))
 
@@ -153,11 +171,28 @@ def build_variant(variant, out_root, tools, clang, skip_native):
     run([tools["aapt2"], "compile", "--dir", os.path.join(work, "res"), "-o", os.path.join(work, "res.zip")])
     base = os.path.join(work, "base.apk")
     rules = os.path.join(work, "aapt-rules.pro")
+    manifest = os.path.join(vdir, "AndroidManifest.xml")
+    if cfg.get("strip_debuggable"):
+        with open(manifest, encoding="utf-8") as f:
+            text = re.sub(r'\s*android:debuggable="true"', "", f.read())
+        manifest = os.path.join(work, "AndroidManifest.xml")
+        with open(manifest, "w", encoding="utf-8") as f:
+            f.write(text)
     run([tools["aapt2"], "link", "-o", base, "-I", tools["android_jar"], "--manifest",
-         os.path.join(vdir, "AndroidManifest.xml"), "-A", os.path.join(work, "assets"), "--java",
+         manifest, "-A", os.path.join(work, "assets"), "--java",
          os.path.join(work, "gen"), "--proguard", rules, "--min-sdk-version", str(cfg["min_sdk"]),
          "--target-sdk-version", str(cfg["target_sdk"]), "--version-code", "1", "--version-name", "1.0",
          os.path.join(work, "res.zip")])
+
+    if cfg.get("pin_signer", cfg["obfuscate"] and variant == "hardened"):
+        ks, alias, pw = ensure_key(out_root, variant)
+        pin = cert_sha256(ks, alias, pw)
+        gen = os.path.join(work, "gen", "dev", "area", "demo")
+        os.makedirs(gen, exist_ok=True)
+        with open(os.path.join(gen, "SignerPin.java"), "w", encoding="utf-8") as f:
+            f.write("package dev.area.demo;\n\n/** Written by demo/build.py from the release key. */\n"
+                    "final class SignerPin {\n    private SignerPin() {}\n\n"
+                    "    static final String SIGNER = \"%s\";\n}\n" % pin)
 
     log("[%s 2/6] javac (%s)" % (variant, tools["platform"]))
     sources = (glob.glob(os.path.join(APP, "common", "java", "**", "*.java"), recursive=True)
@@ -174,12 +209,18 @@ def build_variant(variant, out_root, tools, clang, skip_native):
         jar = os.path.join(work, "classes.jar")
         run(["jar", "cf", jar, "-C", os.path.join(work, "classes"), "."], what="jar")
         run(["java", "-cp", tools["d8jar"], "com.android.tools.r8.R8", "--release", "--min-api",
-             str(cfg["min_sdk"]), "--lib", tools["android_jar"], "--pg-conf", rules, "--pg-conf",
-             os.path.join(vdir, "proguard.pro"), "--output", dexdir, jar], what="R8")
+             str(cfg["min_sdk"]), "--lib", tools["android_jar"], "--pg-map-output",
+             os.path.join(work, "mapping.txt"), "--pg-conf", rules, "--pg-conf",
+             os.path.join(APP, cfg.get("proguard", variant), "proguard.pro"), "--output", dexdir, jar],
+            what="R8")
     else:
         log("[%s 3/6] D8 (no shrinking, debug info kept)" % variant)
         run(["java", "-cp", tools["d8jar"], "com.android.tools.r8.D8", "--min-api", str(cfg["min_sdk"]),
              "--lib", tools["android_jar"], "--output", dexdir] + classes, what="D8")
+
+    if cfg["obfuscate"] and os.path.isfile(os.path.join(work, "mapping.txt")):
+        shutil.copy(os.path.join(work, "mapping.txt"), os.path.join(out_root, variant, "mapping.txt"))
+        log("  R8 mapping: %s" % os.path.join(out_root, variant, "mapping.txt"))
 
     log("[%s 4/6] native library" % variant)
     so = None
@@ -227,7 +268,7 @@ def main(argv=None):
         log("SDK %s, build-tools %s, %s, native %s" % (sdk, tools["build_tools"], tools["platform"],
                                                       "yes" if clang else "no"))
         out_root = os.path.abspath(args.out)
-        for v in (VARIANTS if args.variant == "all" else [args.variant]):
+        for v in (DEFAULT_VARIANTS if args.variant == "all" else [args.variant]):
             build_variant(v, out_root, tools, clang, args.skip_native)
     except BuildError as e:
         print("build failed: %s" % e, file=sys.stderr)

@@ -201,3 +201,77 @@ def components_from_package(doc: Dict[str, Any]):
         if it.get("exported") and not it.get("permission"):
             exported |= names
     return exported, every
+
+
+def jni_findings(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """From REA's inspect-android-jni-bindings evidence (detail complete).
+
+    A native method found by its exported `Java_...` name is easy to locate for a reverse engineer: the
+    symbol names the class and the method. A method with no match anywhere is only reported when no
+    library has JNI_OnLoad, because JNI_OnLoad is where run-time registration (the likely reason) happens."""
+    n = doc.get("normalized_result", doc)
+    decls = {d.get("declaration_id"): d for d in n.get("declarations") or [] if isinstance(d, dict)}
+    cands = {c.get("candidate_id"): c for c in n.get("candidates") or [] if isinstance(c, dict)}
+    libs = [lib for lib in n.get("libraries") or [] if isinstance(lib, dict)]
+    by_name, unmatched = [], []
+    for b in n.get("bindings") or []:
+        d = decls.get(b.get("declaration_id")) or {}
+        who = "%s.%s%s" % (d.get("class_name", "?"), d.get("method_name", "?"), d.get("descriptor", ""))
+        if b.get("status") == "matched":
+            for cid in b.get("candidate_ids") or []:
+                c = cands.get(cid) or {}
+                if c.get("basis") == "jni-export":
+                    by_name.append("%s -> %s at %s" % (who, c.get("name", "?"), c.get("address", "?")))
+        elif b.get("status") in ("unmatched", "unknown"):
+            unmatched.append(who)
+    out: List[Dict[str, Any]] = []
+    where = ", ".join(sorted({str(lib.get("path")) for lib in libs if lib.get("path")})) or "native libraries"
+    if by_name:
+        out.append({
+            "id": "REA-JNI-001", "title": "Native methods are found by their exported names",
+            "category": "obfuscation", "severity": "low",
+            "evidence": {"file": where, "snippet": "\n".join(sorted(set(by_name))[:12]),
+                         "limitations": READ % "inspect_android_jni_bindings" + " Static candidates only: "
+                         "loading and calls are not shown."},
+            "impact": "Each exported Java_* symbol names the Java class and method that calls it, so a reverse "
+                      "engineer goes from the Java call straight to the native function.",
+            "fix": {"summary": "Register native methods in JNI_OnLoad with RegisterNatives, hide all other "
+                               "symbols (-fvisibility=hidden) and strip the library."},
+            "attacker_effort": "minutes", "effort": "M", "confidence": 0.8})
+    if unmatched and not any(lib.get("jni_on_load") for lib in libs):
+        out.append({
+            "id": "REA-JNI-002", "title": "Native methods have no implementation in the shipped libraries",
+            "category": "exposure", "severity": "info",
+            "evidence": {"file": "classes.dex", "snippet": "\n".join(sorted(set(unmatched))[:12]),
+                         "limitations": READ % "inspect_android_jni_bindings" + " The code may be loaded "
+                         "later or registered in a way static analysis does not see."},
+            "impact": "The app declares native methods that no shipped library exports and no library "
+                      "registers at load time. The code is missing, loaded from elsewhere, or registered "
+                      "in a way not seen here.",
+            "fix": {"summary": "Check where the implementation comes from. Remove dead native declarations."},
+            "attacker_effort": "hours", "effort": "S", "confidence": 0.5})
+    return out
+
+
+def fuse_findings(doc: Dict[str, Any], name: str) -> List[Dict[str, Any]]:
+    """From REA's inspect-electron-fuses evidence. Only fuses area's own Electron check does not read."""
+    n = doc.get("normalized_result", doc)
+    fuses: Dict[str, str] = {}
+    for sl in n.get("slices") or []:
+        for sen in (sl.get("sentinels") or [])[:1]:
+            for f in sen.get("fuses") or []:
+                fuses[str(f.get("name"))] = str(f.get("state"))
+    if fuses.get("GrantFileProtocolExtraPrivileges") != "enabled":
+        return []
+    return [{
+        "id": "REA-FUSE-001", "title": "file:// pages get extra privileges (Electron fuse)",
+        "category": "exposure", "severity": "medium",
+        "evidence": {"file": name, "snippet": "GrantFileProtocolExtraPrivileges: enabled",
+                     "limitations": READ % "inspect_electron_fuses" + " It shows the fuse, not whether the "
+                     "app loads file:// pages."},
+        "impact": "Pages loaded from file:// run with extra privileges (they can use fetch and web APIs like "
+                  "a normal origin). Content an attacker can place on disk or reach through a link then "
+                  "does more than it should.",
+        "fix": {"summary": "Turn the GrantFileProtocolExtraPrivileges fuse off and serve app pages from a "
+                           "custom protocol."},
+        "attacker_effort": "hours", "effort": "S", "confidence": 0.7}]

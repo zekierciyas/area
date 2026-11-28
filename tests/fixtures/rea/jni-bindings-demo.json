@@ -1,0 +1,195 @@
+{
+ "evidence_id": "ev_c36667b1c6dc56970868a7331311fa0c9d8104b7086de32a5b524ba2c52ce38a",
+ "evidence_format": 2,
+ "subject": {
+  "identity": {
+   "kind": "file",
+   "sha256": "81e29cf716f55d85faacce447c65e06a7eb91a7a31e3d5f2cc9499507157332a",
+   "selection": null,
+   "format": "apk",
+   "architecture": null
+  },
+  "name": "demo-vulnerable.apk",
+  "local_path": "/work/demo-vulnerable.apk"
+ },
+ "provider": {
+  "id": "jadx",
+  "name": "JADX headless",
+  "version": "0.7.1"
+ },
+ "analysis_profile": null,
+ "predicate_type": "rea.analysis",
+ "operation": "inspect_android_jni_bindings",
+ "parameters": {
+  "path": "/work/demo-vulnerable.apk"
+ },
+ "raw_result": {
+  "server": {
+   "name": "rea-jadx-bridge",
+   "version": "11"
+  },
+  "bridge_sha256": "08de17c12c68adf077aaccba84c6d53b6c9ac86ff2d2e581e35b9b03618003f2",
+  "jar_sha256": "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75",
+  "calls": [
+   {
+    "operation": "rea_jvm_status",
+    "input": {},
+    "response": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"metadata_scope\":\"parsed_members\",\"max_heap_bytes\":4294967296,\"java_version\":\"21.0.2\",\"available_processors\":8,\"engine_reported_version\":\"0.7.1\"}"
+      }
+     ],
+     "isError": false
+    }
+   },
+   {
+    "operation": "rea_native_declarations",
+    "input": {
+     "path": "/private/var/folders/t1/ddb53l9j3237b_9997vrhwsr0000gp/T/rea-android-rzPN8H/target.apk"
+    },
+    "response": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"unknowns\":[],\"methods\":[{\"method_index\":163,\"class_name\":\"dev.area.demo.NativeKey\",\"descriptor\":\"()Ljava/lang/String;\",\"source_index\":0,\"dex_entry_index\":7,\"class_index\":34,\"dex_entry\":\"classes.dex\",\"method_name\":\"key\"}],\"scope\":\"apk-root-dex-declarations\",\"coverage\":{\"examined_dex_entries\":1,\"status\":\"complete\",\"examined_methods\":188,\"examined_classes\":71,\"dex_entries\":1},\"manifest_splits\":{\"required_split_types\":[],\"status\":\"observed\",\"split_required\":false}}"
+      }
+     ],
+     "isError": false
+    }
+   }
+  ]
+ },
+ "normalized_result": {
+  "apk": {
+   "path": "/work/demo-vulnerable.apk",
+   "sha256": "81e29cf716f55d85faacce447c65e06a7eb91a7a31e3d5f2cc9499507157332a"
+  },
+  "selection": {},
+  "native_inventory": {
+   "scope": "apk-root-dex-declarations",
+   "coverage": {
+    "status": "complete",
+    "dex_entries": 1,
+    "examined_dex_entries": 1,
+    "examined_classes": 71,
+    "examined_methods": 188
+   },
+   "unknowns": [],
+   "manifest_splits": {
+    "status": "observed",
+    "required_split_types": [],
+    "split_required": false
+   }
+  },
+  "library_inventory": {
+   "status": "complete",
+   "examined_entries": 12,
+   "selected_libraries": 1,
+   "unknowns": []
+  },
+  "declarations": [
+   {
+    "source_index": 0,
+    "class_name": "dev.area.demo.NativeKey",
+    "method_name": "key",
+    "descriptor": "()Ljava/lang/String;",
+    "dex_entry": "classes.dex",
+    "dex_entry_index": 7,
+    "class_index": 34,
+    "method_index": 163,
+    "declaration_id": "jni_method_fe881ed8b293a4f63cf73844786a544a6ad3a485bc148b961d7529365dea5811"
+   }
+  ],
+  "selected_declaration_ids": [
+   "jni_method_fe881ed8b293a4f63cf73844786a544a6ad3a485bc148b961d7529365dea5811"
+  ],
+  "libraries": [
+   {
+    "library_id": "jni_library_32c99e0bfde56afd871af237688ffd662dcf422ef7adaf921b48eafb363f471d",
+    "source_index": 8,
+    "source_key": "zip-entry:8",
+    "path": "lib/arm64-v8a/libdemo.so",
+    "source_path": "lib/arm64-v8a/libdemo.so",
+    "abi": "arm64-v8a",
+    "sha256": "8bab11142dc0d4e0ab053b253e6e4dd36a7dedba7f0050e99273e331ec0415bb",
+    "size": 22784,
+    "declared_size": 22784,
+    "compressed_size": 22784,
+    "abi_compatibility": "consistent",
+    "byte_order": "little",
+    "architecture": "arm64",
+    "bits": 64,
+    "jni_on_load": false,
+    "coverage": {
+     "status": "partial",
+     "exports_status": "complete",
+     "tables_status": "partial",
+     "relocations_status": "partial",
+     "examined_sections": 5,
+     "examined_pointer_slots": 48
+    },
+    "export_count": 1,
+    "table_count": 0,
+    "table_entry_count": 0,
+    "unknowns": [
+     "3 unresolved, conflicting or indirect relocation destinations have unknown values",
+     "Runtime-built tables and obfuscated strings are not recovered; no loading, registration or invocation is established"
+    ],
+    "failure": null
+   }
+  ],
+  "candidates": [
+   {
+    "candidate_id": "jni_candidate_580505644c2ee0bb51313390683f8f90039ef76c7564d305e89182f25757c731",
+    "library_id": "jni_library_32c99e0bfde56afd871af237688ffd662dcf422ef7adaf921b48eafb363f471d",
+    "basis": "jni-export",
+    "name": "Java_dev_area_demo_NativeKey_key",
+    "descriptor": null,
+    "address": "0x1660",
+    "file_offset": 1632,
+    "declaration_ids": [
+     "jni_method_fe881ed8b293a4f63cf73844786a544a6ad3a485bc148b961d7529365dea5811"
+    ],
+    "class_attribution": "export-name",
+    "export_source_index": 0,
+    "table": null
+   }
+  ],
+  "bindings": [
+   {
+    "declaration_id": "jni_method_fe881ed8b293a4f63cf73844786a544a6ad3a485bc148b961d7529365dea5811",
+    "abi": "arm64-v8a",
+    "status": "matched",
+    "coverage": "partial",
+    "candidate_ids": [
+     "jni_candidate_580505644c2ee0bb51313390683f8f90039ef76c7564d305e89182f25757c731"
+    ],
+    "unknowns": [
+     "Selected library coverage is incomplete; additional static candidates may exist. Matched means observed candidate presence, not complete uniqueness."
+    ]
+   }
+  ],
+  "unknowns": [
+   "Static candidates do not establish library loading, RegisterNatives execution or method invocation.",
+   "Runtime-built tables, encrypted/obfuscated strings and runtime-loaded code are not recovered.",
+   "Uniqueness is scoped to the complete recorded root DEX native inventory and selected library occurrences."
+  ],
+  "engine": {
+   "name": "jadx-headless-mcp",
+   "version": "0.7.1",
+   "artifact_sha256": "6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75",
+   "source_revision": "5844800a486d2248fa949b74c9896285f5b54de2",
+   "worker_count": 1,
+   "heap_limit_mib": 4096
+  }
+ },
+ "confidence": "derived",
+ "authority": "shipped-artifact",
+ "environment": null,
+ "limitations": [],
+ "relationship_coverage": null,
+ "locations": [],
+ "evidence_links": []
+}

@@ -325,6 +325,106 @@ crash and hang, golden Markdown and SARIF), `tests/test_rule_coverage.py` and `t
 budgets are upper bounds, there is no measured "standard under a minute" test with a real REA; the PDF
 and DOCX have no golden files (binary); the release check compares with a commit, not with a tag.
 
+### Phase 18: the native-code step (small, first) (done)
+
+The step is skipped on the demo ("Output directory ...") and was never run against real REA output.
+
+1. Reproduce through MCP on `libdemo.so` and read the tool's `inputSchema` (`tools/list`). Fix the arguments.
+2. If no decompiler provider is installed (Ghidra, Hopper), the step is skipped with the exact reason and the
+   install hint, shown by `area doctor` and in report section 2.
+3. If a provider can be installed (ask the user first: size), take real pseudo code from `libdemo.so`, save it
+   as fixtures and re-test `native_flow` rules against it.
+
+Done when the step either runs with fixtures taken from real output, or is skipped with a precise, actionable
+reason.
+
+Result: the cause was area's own bug, not REA. area created the output folder, and `decompile_all` refuses a
+folder that exists (it would resume). area now removes any old folder and lets REA create it. After that the
+real error shows: `provider_unavailable`, no decompiler engine. The step is now skipped with that reason
+(`explain_rea_error`), `area doctor` has a "native decompiler" row, and the fake REA in the tests refuses an
+existing folder like the real tool. Step 3 is open: Ghidra 12.2 was downloaded to `~/.area-tools/ghidra`
+(SHA-256 checked) but REA reports it unusable here: it needs JDK 25 (this machine has 21) and the release has
+no macOS arm64 decompiler binary (it must be built with Gradle). Real pseudo code fixtures are still missing.
+Options: JDK 25 plus a native build, Hopper through `rea setup`, or a Linux machine.
+
+Step 3 done: setup now installs JDK 25 and Ghidra 12.2 and builds Ghidra's decompiler for machines the
+release does not cover (this Mac, arm64). `native-code` ran against real pseudo code; `native_flow` now
+skips import stubs (`<EXTERNAL>::system`), reads the function name from REA's header and drops the header
+comments. Real function files are fixtures (`tests/fixtures/rea/native-*.c`). Hopper output was never run.
+
+### Phase 22: pinned toolchain, REA required (done)
+
+`src/area/toolchain.py` holds every pin (REA 6.10.1, Node, JADX, jadx-headless-mcp, JDK 25.0.5.1, Ghidra
+12.2). The MCP client refuses another REA version (`AREA_ALLOW_REA_VERSION=1` overrides, for testing only).
+`standard` and `deep` install a missing or broken toolchain first and give no result when REA cannot run;
+only `quick` is static. Failed REA steps give exit code 3 with the result written. `area doctor` shows the
+toolchain. `src/area/rea_catalog.py` puts all 263 tools in a class and `tests/test_rea_catalog.py` fails
+when the pinned version has an unclassified tool, so a REA update is reviewed tool by tool. Dynamic tools
+(adb, Frida, debuggers, browser and process capture: 88) are out of scope on purpose: area never runs what
+it audits. 67 static tools fit the targets and are marked `planned`; they need a real sample each before
+they get a rule. Tested from an empty folder: full setup, deep scan of the demo apps and the AAR.
+Open items: only macOS arm64 was run end to end (Linux paths are written, not run); Windows is not
+supported; the setup output prints the failed first compile attempt on macOS before its retry.
+
+### Phase 19: evidence that never becomes a finding (done for steps 1 to 3)
+
+Steps jni, il2cpp, flutter, fuses and javascript save evidence that no rule reads.
+
+1. Report section 2 gets a column "interpreted": which step output turns into findings and which is only saved.
+2. JNI (the demo has evidence): unmatched native declarations, exported JNI functions.
+3. JavaScript and fuses (the Electron samples): interpret them.
+4. IL2CPP and Flutter wait for a real Unity or Flutter app. No rule is written without a real sample.
+
+Done when every deep step produces findings or is listed as "not interpreted".
+
+Result: three steps were broken against the real REA, not only uninterpreted. `javascript` sent `path` but the
+tool wants `input_path`; `fuses` sent the whole target, but the tool only takes the Electron executable or an
+app bundle (an asar or folder gave `unsupported_target`); `jni` read the summary view, which has no rows.
+All three are fixed. `jni` now gives `REA-JNI-001` (found by exported name, low) and `REA-JNI-002` (no
+implementation, info, only without JNI_OnLoad); `fuses` gives `REA-FUSE-001` for the one fuse area's own
+Electron check does not read. Fixtures are real REA output (`tests/fixtures/rea`). Every step now carries
+`interpreted`, and report section 2 shows it and lists unread steps as gaps. The hardened demo library now
+registers natives in JNI_OnLoad. Open items: `javascript` is still not read, and on a real app it ran out of
+REA's memory allowance (`resource_constraint`); `flutter` and `il2cpp` have no real sample; the REA fuses
+evidence was taken from one installed Electron app, so only one real shape is tested.
+
+### Phase 20: name-based rules on obfuscated code (done except step 2)
+
+OTP, PIN, premium and root-check rules read names. R8 removes them.
+
+1. `--mapping mapping.txt`: translate names back before the code analysis (owned apps have the file).
+2. API based root and debugger detection (su paths, `test-keys`, `Debug.isDebuggerConnected`) so it does not need names.
+3. Say which rules were blind: report section 2 counts the name-based rules that could not work.
+
+Done when the R8 build of the demo, given its mapping, gives the same name-based findings as the plain build,
+and without the mapping the report says what was missed.
+
+Result: `--mapping mapping.txt` restores names through JADX (`--mappings-path`, ProGuard format, inverted);
+the map id in the mapping is checked against the APK. Without it, `name_readability` finds that most names are
+unreadable, the five name-based rules (`NAME_RULES`) are recorded as blind, the report says so
+(`blind_text`), and the RE resistance score is capped at 89 (scoring version 5, `score.blind`). This came from
+a real flaw: the hardened demo scored 100/A on R8 code because the rules that would have flagged it could not
+run, and "coverage 100%" hid it. With the mapping the demo is checked in full. Fixes found on the way: a
+placeholder in the hardened demo's signature pin made the check always pass (now the build writes the real
+certificate hash), `REA-STO-001` flagged an encrypted value, `REA-LOGIC-002` read `signatureMatches` the wrong
+way round. Open: step 2 (structural rules that need no names, for example a parameter compared with a
+4 to 8 digit literal); `REA-BIZ-001` is still missed on the release demo even with the mapping; local variable
+and parameter names are not in a mapping, so rules on them stay partly blind.
+
+### Phase 21: measured accuracy on real apps (needs the user)
+
+1. Three to five owned targets, mixed (R8 and plain, APK and AAR).
+2. `real_world_check.py --review`: one sheet per target, each finding with evidence, flow path and an empty
+   verdict (true, false, unclear). The user marks it.
+3. Precision per rule family from the marks. Every false positive becomes a decoy and a fix. A rule under 50 %
+   precision moves to `possible`.
+4. Measure again after phase 20, with and without the mapping, and report the difference.
+
+Done when high and critical findings reach 80 % precision on the marked set, and each false positive is a
+regression fixture.
+
+Order: 18, 19 (steps 1 to 3), 20, 21. Phase 21 comes last so the measurement is not done twice.
+
 ### Order and risks
 
 Order: 10, 11, 12, 14 (schema first, because 12 and 13 write to it), 13, 15, 16, 17. Phases 12 and 13

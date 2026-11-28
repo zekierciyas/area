@@ -50,6 +50,28 @@ def run_checks(skills_dir: str = "") -> List[Dict[str, Any]]:
             continue
         rows.append(_row(str(r["name"]), OK if r["ok"] else WARN, str(r["detail"]), str(r["fix"]),
                          "deep scans of Android targets" if r["name"] in ("jdk", "jadx") else "deep scans"))
+    from .native import decompiler_engines
+    from .setup import installed_rea_version, toolchain_problems
+    from .toolchain import GHIDRA_VERSION, REA_VERSION, ghidra_decompiler, jdk_home
+
+    tools = tools_dir()
+    have = installed_rea_version(tools)
+    if rea:
+        rows.append(_row("REA version", OK if have == REA_VERSION else MISSING,
+                         "%s (pinned)" % have if have == REA_VERSION else
+                         "%s installed, area is built for %s" % (have or "unknown", REA_VERSION),
+                         "" if have == REA_VERSION else "area setup", "standard and deep scans"))
+    problems = toolchain_problems(tools)
+    rows.append(_row("REA toolchain", OK if not problems else MISSING,
+                     "complete, pinned versions" if not problems else "missing: " + ", ".join(problems),
+                     "" if not problems else "area setup (downloads what is missing, once)",
+                     "standard and deep scans"))
+    engines = decompiler_engines()
+    native_ok = bool(ghidra_decompiler(tools)) and bool(jdk_home(tools))
+    rows.append(_row("native decompiler", OK if (native_ok or engines) else MISSING,
+                     ("Ghidra %s with JDK 25" % GHIDRA_VERSION) if native_ok else
+                     ", ".join(engines) if engines else "none",
+                     "" if (native_ok or engines) else "area setup", "the native-code step of deep scans"))
     sdk = sdk_found()
     rows.append(_row("Android SDK", OK if sdk else WARN, sdk or "not found",
                      "" if sdk else "Install Android Studio or set ANDROID_HOME", "building the demo apps"))

@@ -18,12 +18,13 @@ from test_android import BAD_MANIFEST, PLAIN_NAMES, build_axml, dex_like, make_a
 PAYLOAD = {"findings": [], "verdicts": [], "coverage": [], "steps": []}
 
 
-def run(argv, interactive=False, answers=(), choice=1, rea="/x/rea"):
+def run(argv, interactive=False, answers=(), choice=1, rea="/x/rea", problems=()):
     """Run the CLI. Returns (exit code, stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
     answers = iter(answers)
     patches = [
         mock.patch("area.scan_cmd.rea_command", return_value=rea),
+        mock.patch("area.setup.toolchain_problems", return_value=list(problems)),
         mock.patch.object(ui.Term, "interactive", lambda self, stdin=None: interactive),
         mock.patch.object(ui.Term, "confirm", lambda self, q, default=False, ask=None: next(answers)),
         mock.patch.object(ui.Term, "choose", lambda self, q, o, default=0, ask=None: choice),
@@ -90,17 +91,38 @@ class ScanLevelTests(unittest.TestCase):
         with open(self.out) as f:
             self.assertEqual(json.load(f)["provenance"]["analysis_mode"], "hybrid")
 
-    def test_standard_without_rea_stays_built_in_without_failing(self):
-        code, _, err = self.scan("--authorized", "--level", "standard", rea=None)
+    def test_standard_without_rea_installs_the_toolchain_and_never_falls_back_to_built_in(self):
+        with mock.patch("area.setup.run_setup", return_value=0) as rs:
+            code, _, err = self.scan("--authorized", "--level", "standard", rea=None, problems=["REA"])
         self.assertEqual(code, 0)
-        self.assertIn("built-in only", err)
-        self.assertIn("not a comprehensive audit", err)
+        rs.assert_called_once()
+        self.assertIn("not complete", err)
+        self.assertNotIn("built-in only", err)
 
-    def test_standard_survives_a_rea_failure(self):
+    def test_a_failed_install_means_no_scan_above_quick(self):
+        from area.setup import SetupError
+        with mock.patch("area.setup.run_setup", side_effect=SetupError("offline")):
+            code, _, err = self.scan("--authorized", "--level", "standard", rea=None, problems=["REA"])
+        self.assertEqual(code, 2)
+        self.assertIn("setup did not finish: offline", err)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_rea_failure_is_an_error_not_a_built_in_result(self):
         with mock.patch("area.deep.run_deep", side_effect=RuntimeError("boom")):
             code, _, err = self.scan("--authorized", "--level", "standard")
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 2)
         self.assertIn("REA did not finish", err)
+        self.assertIn("needs REA", err)
+
+    def test_failed_rea_steps_make_the_exit_code_3(self):
+        payload = dict(PAYLOAD, steps=[{"step": "audit", "ok": True, "note": "fine"},
+                                       {"step": "native-code", "ok": False, "note": "no engine"}])
+        with mock.patch("area.deep.run_deep", return_value=payload):
+            code, _, err = self.scan("--authorized", "--level", "deep")
+        self.assertEqual(code, 3)
+        self.assertIn("INCOMPLETE", err)
+        self.assertIn("native-code", err)
+        self.assertTrue(os.path.exists(self.out))      # the result is still written
 
     def test_without_authorization_nothing_runs(self):
         code, out, err = self.scan()
@@ -128,9 +150,11 @@ class ScanLevelTests(unittest.TestCase):
         self.assertEqual(code, 2)
 
     def test_deep_without_rea_fails_loudly_in_a_script(self):
-        code, _, err = self.scan("--authorized", "--level", "deep", rea=None)
+        from area.setup import SetupError
+        with mock.patch("area.setup.run_setup", side_effect=SetupError("offline")):
+            code, _, err = self.scan("--authorized", "--level", "deep", rea=None, problems=["REA"])
         self.assertEqual(code, 2)
-        self.assertIn("area setup", err)
+        self.assertIn("setup did not finish", err)
 
     def test_deep_merges_the_rea_result(self):
         finding = {"id": "REA-NET-003", "title": "Trust manager accepts every certificate",
@@ -189,9 +213,9 @@ class InteractiveTests(unittest.TestCase):
         make_apk(self.apk, build_axml(BAD_MANIFEST), dex_like(PLAIN_NAMES))
         self.out = os.path.join(self.d, "s.json")
 
-    def go(self, answers, choice, extra=(), rea="/x/rea"):
+    def go(self, answers, choice, extra=(), rea="/x/rea", problems=()):
         return run(["scan", self.apk, "-o", self.out, *extra], interactive=True, answers=answers,
-                   choice=choice, rea=rea)
+                   choice=choice, rea=rea, problems=problems)
 
     def test_declining_ownership_stops(self):
         code, _, err = self.go([False], 1)
@@ -217,22 +241,23 @@ class InteractiveTests(unittest.TestCase):
         self.assertIn("level standard", err)
 
     def test_deep_without_rea_can_install_it(self):
-        with mock.patch("area.setup.main_setup", return_value=0) as ms, \
+        with mock.patch("area.setup.run_setup", return_value=0) as rs, \
                 mock.patch("area.deep.run_deep", return_value=PAYLOAD):
-            code, _, err = self.go([True, True], 2, rea=None)
+            code, _, err = self.go([True, True], 2, rea=None, problems=["REA"])
         self.assertEqual(code, 0)
-        ms.assert_called_once()
+        rs.assert_called_once()
         self.assertIn("level deep", err)
 
-    def test_deep_without_rea_falls_back_to_standard_when_declined(self):
-        code, _, err = self.go([True, False], 2, rea=None)
-        self.assertEqual(code, 0)
-        self.assertIn("running the standard level instead", err)
-        self.assertIn("level standard", err)
+    def test_declining_the_install_stops_instead_of_scanning_with_less(self):
+        code, _, err = self.go([True, False], 2, rea=None, problems=["REA"])
+        self.assertEqual(code, 2)
+        self.assertIn("need REA", err)
+        self.assertFalse(os.path.exists(self.out))
 
     def test_a_failed_setup_stops(self):
-        with mock.patch("area.setup.main_setup", return_value=2):
-            code, _, err = self.go([True, True], 2, rea=None)
+        from area.setup import SetupError
+        with mock.patch("area.setup.run_setup", side_effect=SetupError("disk full")):
+            code, _, err = self.go([True, True], 2, rea=None, problems=["REA"])
         self.assertEqual(code, 2)
         self.assertIn("setup did not finish", err)
 

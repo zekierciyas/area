@@ -31,19 +31,20 @@ class BackgroundRea:
     """Runs REA (through its MCP server) in a thread while the built-in checks run.
     Its progress lines are collected and printed once the built-in checks are done."""
 
-    def __init__(self, target: str, out_dir: str, level: str, osv: bool):
+    def __init__(self, target: str, out_dir: str, level: str, osv: bool, mapping: Optional[str] = None):
         self.lines: "queue.Queue[str]" = queue.Queue()
         self.payload: Optional[Dict[str, Any]] = None
         self.error: Optional[str] = None
-        self.thread = threading.Thread(target=self._run, args=(target, out_dir, level, osv),
+        self.thread = threading.Thread(target=self._run, args=(target, out_dir, level, osv, mapping),
                                        daemon=True)
         self.thread.start()
 
-    def _run(self, target: str, out_dir: str, level: str, osv: bool) -> None:
+    def _run(self, target: str, out_dir: str, level: str, osv: bool, mapping: Optional[str]) -> None:
         from .deep import DeepError, run_deep
 
         try:
-            self.payload = run_deep(target, out_dir, out=self.lines.put, osv=osv, level=level)
+            self.payload = run_deep(target, out_dir, out=self.lines.put, osv=osv, level=level,
+                                    mapping=mapping)
         except DeepError as e:
             self.error = str(e)
         except Exception as e:  # REA must never take the built-in scan down with it
@@ -106,6 +107,27 @@ def print_summary(t: ui.Term, scan: Dict[str, Any], path: Optional[str], level: 
                     .replace("<target>", target), "gray"))
 
 
+def _ensure_toolchain(t: ui.Term, interactive: bool, err: Any) -> int:
+    """Install or repair the pinned toolchain. Returns 0 when it is complete, else an exit code."""
+    from .setup import SetupError, run_setup, toolchain_problems
+
+    problems = toolchain_problems()
+    if not problems and rea_command():
+        return 0
+    t.warn("The REA toolchain is not complete: %s." % (", ".join(problems) or "REA"))
+    if interactive and not t.confirm("Download and install it now into ~/.area-tools (about 1 GB, pinned "
+                                     "versions, checksums verified)?", True):
+        err("standard and deep need REA. Run `area setup`, or use --level quick for a static-only scan.")
+        return 2
+    t.info("installing the pinned toolchain (this is needed once)")
+    try:
+        run_setup(lambda line: print(line, file=sys.stderr, flush=True))
+    except (SetupError, OSError) as e:
+        err("setup did not finish: %s" % e)
+        return 2
+    return 0
+
+
 def ui_severities() -> List[str]:
     return ["critical", "high", "medium", "low", "info"]
 
@@ -145,23 +167,12 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
         else:
             err("--osv needs --level deep")
             return 2
-    if level == "deep" and not rea_command():
-        if interactive and t.confirm("REA is not installed. Install it now into ~/.area-tools "
-                                     "(downloads about 150 MB)?", False):
-            from .setup import main_setup
-
-            if main_setup() != 0:
-                err("setup did not finish, so deep cannot run")
-                return 2
-        elif interactive:
-            t.warn("REA is not installed, so running the standard level instead.")
-            level = "standard"
-        else:
-            err("deep needs REA. Run `area setup` first, or use --level standard")
-            return 2
-    use_rea = level != "quick" and bool(rea_command())
-    if level == "standard" and not use_rea:
-        t.warn("REA is not installed, so this scan is built-in only. Run `area setup` to add REA.")
+    # REA is required above quick: the pinned toolchain is installed first, never skipped
+    if level != "quick":
+        rc = _ensure_toolchain(t, interactive, err)
+        if rc:
+            return rc
+    use_rea = level != "quick"
     osv = bool(args.osv)
     if level == "deep" and not osv and interactive:
         from .pom import find_pom
@@ -184,7 +195,7 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
     if use_rea:
         rea_dir = args.deep_dir or ((os.path.splitext(out)[0] if out else "out/" + os.path.basename(
             os.path.normpath(args.target))) + (".deep" if level == "deep" else ".rea"))
-        bg = BackgroundRea(args.target, rea_dir, level, osv)
+        bg = BackgroundRea(args.target, rea_dir, level, osv, getattr(args, "mapping", None))
         t.info("REA started in the background (MCP)")
 
     # built-in checks
@@ -221,10 +232,9 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
         t.write()
         bg.drain(t.write)
         if bg.error:
-            if level == "deep":
-                err(bg.error)
-                return 2
-            t.warn("REA did not finish (%s), so this scan is built-in only." % bg.error)
+            err("REA did not finish (%s). A %s scan needs REA, so there is no result. Fix the cause, or "
+                "use --level quick for a static-only scan." % (bg.error, level))
+            return 2
         elif bg.payload is not None:
             scan, rep = import_rea(scan, bg.payload)
             rea_ran = True
@@ -258,6 +268,11 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
     else:
         print(text)
     print_summary(t, scan, out, level, args.target, rea_ran, rea_steps)
+    gaps = [st for st in ((bg.payload or {}).get("steps", []) if bg is not None else []) if not st.get("ok")]
+    if gaps:
+        t.warn("INCOMPLETE: %d REA step(s) failed (%s). The result does not cover what they check. "
+               "Exit code 3." % (len(gaps), ", ".join(st["step"] for st in gaps)))
+        return 3
     return 0
 
 

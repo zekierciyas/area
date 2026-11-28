@@ -356,7 +356,7 @@ class DeepRunTests(unittest.TestCase):
         os.makedirs(os.path.join(self.tools, "jadx", "bin"))
         self.install("bin/rea", FAKE_REA)
         self.install("jadx/bin/jadx", FAKE_JADX)
-        self.env = mock.patch.dict(os.environ, {"AREA_TOOLS": self.tools, "AREA_REA": ""})
+        self.env = mock.patch.dict(os.environ, {"AREA_TOOLS": self.tools, "AREA_REA": "", "AREA_ALLOW_REA_VERSION": "1"})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.d = tempfile.mkdtemp()
@@ -538,7 +538,7 @@ class ApkSigningStepTests(unittest.TestCase):
             with open(p, "w") as f:
                 f.write(text)
             os.chmod(p, 0o755)
-        env = mock.patch.dict(os.environ, {"AREA_TOOLS": self.tools, "AREA_REA": ""})
+        env = mock.patch.dict(os.environ, {"AREA_TOOLS": self.tools, "AREA_REA": "", "AREA_ALLOW_REA_VERSION": "1"})
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop("REA_JADX_MCP_JAR", None)

@@ -220,6 +220,9 @@ Read from REA's `inspect-binary-hardening`, `inspect-android-package` and `inspe
 | REA-PKG-003 | App requests the draw-over-other-apps permission | exposure | medium | PLATFORM-3 |
 | REA-PKG-004 | App requests high-risk permissions | exposure | low | PRIVACY-1 |
 | REA-UNITY-001 | Unity IL2CPP metadata is readable | obfuscation | medium | RESILIENCE-3 |
+| REA-JNI-001 | Native methods are found by their exported names | obfuscation | low | RESILIENCE-3 |
+| REA-JNI-002 | Native methods have no implementation in the shipped libraries | exposure | info | CODE-4 |
+| REA-FUSE-001 | file:// pages get extra privileges (Electron fuse) | exposure | medium | PLATFORM-2 |
 
 ## REA findings
 

@@ -48,6 +48,21 @@ def _cap_text(subject: str, sc: Dict[str, Any]) -> str:
     return "%s is capped at %d because of %s." % (subject, sc["cap_at"], how % sc["cap"])
 
 
+def blind_text(b: Dict[str, Any]) -> str:
+    """Why a clean result on obfuscated code is not a clean result."""
+    pct = int(round((b.get("readable") or 0) * 100))
+    s = ("**Names are unreadable** (%d%% of class and method names are readable), so %d rule(s) that decide "
+         "from names could not run: %s. Their silence is not a clean result." % (
+             pct, len(b["rules"]), ", ".join(b["rules"])))
+    if b.get("partly"):
+        s += " %d more read names as well as values and may miss cases." % len(b["partly"])
+    if b.get("applied"):
+        s += " The score is capped at %d for that reason." % b["cap"]
+    s += (" Pass the build's mapping file to restore the names (`--mapping mapping.txt`)."
+          if b.get("rules") else "")
+    return s
+
+
 def finding_blocks(f: Dict[str, Any]) -> List[Block]:
     """Plain expansion of one finding, used by every non-HTML renderer."""
     ev = f["evidence"]
@@ -109,6 +124,8 @@ def build_blocks(scan: Dict[str, Any], audience: str = "developer") -> List[Bloc
                        "covers only assessed categories." % sc["coverage"]))
         if sc["cap"]:
             B.append(("p", _cap_text("The RE resistance score", sc)))
+        if sc.get("blind"):
+            B.append(("p", blind_text(sc["blind"])))
     if dep["score"] is None:
         B.append(("p", "Dependency risk: %s. %s" % (dep_status, (
             "The declared dependencies were not checked against a vulnerability database."

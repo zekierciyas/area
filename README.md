@@ -115,11 +115,14 @@ Every command has `--help`, and `area explain <command>` shows its modes and exa
 | Level | Time | What it does | Needs |
 |---|---|---|---|
 | `quick` | seconds | Manifest or plist, secrets, obfuscation level. Static only, REA never runs | nothing |
-| `standard` (default) | seconds | Every built-in check, plus REA's release-exposure audit run through MCP in the background | `area setup` for REA (without it: built-in only) |
-| `deep` | minutes | Standard, plus REA's other steps and JADX code checks | `area setup` |
+| `standard` (default) | seconds | Every built-in check, plus REA's audit, signature, package and native hardening steps through MCP in the background | the pinned REA toolchain (installed on first use) |
+| `deep` | minutes | Standard, plus REA's other steps, JADX code checks and native decompilation | the same toolchain |
 | `deep` with `--osv` | minutes | Deep, plus a dependency vulnerability lookup | network, sends public library names |
 
-A built-in scan alone is not a comprehensive audit. Deep reads decompiled code and verifies the
+On an obfuscated app (R8) the rules that read names cannot run; the report says which, and the score is capped
+at 89 until you pass the build's `--mapping mapping.txt`. REA is required above `quick`, at one pinned version (6.10.1). If the toolchain is missing, `area scan`
+installs it first; if that fails there is no result and no silent fallback. A `quick` scan alone is not a
+comprehensive audit. Deep reads decompiled code and verifies the
 heuristic findings. Details: [docs/rea-hybrid.md](docs/rea-hybrid.md).
 
 ## Reports

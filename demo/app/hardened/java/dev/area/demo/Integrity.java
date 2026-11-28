@@ -16,8 +16,8 @@ import java.security.MessageDigest;
  * enforced by Features.runAll. In production the checks also report to the server, which decides.
  */
 public final class Integrity {
-    // Replace with the SHA-256 of the release signing certificate at release time.
-    private static final String EXPECTED_SIGNER = "pin-me-at-release";
+    // The SHA-256 of the release signing certificate. The build writes it into SignerPin from its own key.
+    private static final String EXPECTED_SIGNER = SignerPin.SIGNER;
 
     private Integrity() {}
 
@@ -81,7 +81,7 @@ public final class Integrity {
             for (byte x : d) {
                 sb.append(String.format("%02x", x));
             }
-            return EXPECTED_SIGNER.startsWith("pin-me") || sb.toString().equals(EXPECTED_SIGNER);
+            return sb.toString().equals(EXPECTED_SIGNER);
         } catch (Exception e) {
             return false;
         }

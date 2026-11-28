@@ -111,6 +111,9 @@ def _verdict(scan: Dict[str, Any], live: List[Dict[str, Any]]) -> str:
                 "without special skill." % len(crit))
     if high:
         return "Needs work before release. %d high severity finding(s) should be fixed first." % len(high)
+    if not live:
+        return ("No finding counts against the target. That is not proof of safety: the checks are "
+                "static, and runtime behavior and the server were not tested.")
     if sc["overall"] >= 80:
         return ("Resistant to casual reverse engineering. Only medium and low items remain. This is "
                 "not proof of safety: the checks are static.")
@@ -138,7 +141,11 @@ def build_reviewer_blocks(scan: Dict[str, Any]) -> List[Block]:
         B.append(("p", "RE resistance: **%d / 100 (grade %s)**, coverage %d%%. Dependency risk: %s." % (
             sc["overall"], sc["grade"], sc["coverage"],
             "**%d / 100 (grade %s)**" % (dep["score"], dep["grade"]) if dep["score"] is not None
-            else "not assessed")))
+            else "inconclusive (no declared dependency list to check, so it is left out)"
+            if dep.get("inconclusive") else "not assessed")))
+    if sc.get("blind"):
+        from .model import blind_text
+        B.append(("p", blind_text(sc["blind"])))
     counts = {s: sum(1 for f in scored if f["severity"] == s) for s in SEV[:4]}
     B.append(("p", "Findings that count: " + ", ".join("%d %s" % (counts[s], s) for s in SEV[:4]) +
               ". Listed but not scored: %d possible." % sum(1 for f in live if f.get("tier") == "possible")))
@@ -163,11 +170,18 @@ def build_reviewer_blocks(scan: Dict[str, Any]) -> List[Block]:
     steps = method.get("steps") or []
     gaps: List[str] = []
     if steps:
-        B.append(("table", ["REA step", "Result", "Note"],
+        B.append(("table", ["REA step", "Result", "Findings from it", "Note"],
                   [[s["step"], "skipped" if s["skipped"] else "ok" if s["ok"] else "FAILED",
+                    "yes" if s.get("interpreted", True) else "no: evidence saved, not read",
                     s["note"][:140]] for s in steps]))
+        unread = [s["step"] for s in steps if not s.get("interpreted", True) and s["ok"] and not s["skipped"]]
+        if unread:
+            gaps_extra = ["step %s ran, but area does not turn its evidence into findings yet" % x
+                          for x in unread]
+        else:
+            gaps_extra = []
         gaps = ["%s step %s: %s" % ("skipped" if s["skipped"] else "failed", s["step"], s["note"][:100])
-                for s in steps if s["skipped"] or not s["ok"]]
+                for s in steps if s["skipped"] or not s["ok"]] + gaps_extra
     elif prov["analysis_mode"] == "builtin":
         gaps.append("REA did not run (quick scan): no decompiled code, no flow analysis, no chains")
     B.append(("p", "**What this result does not cover:**"))

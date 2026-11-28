@@ -50,6 +50,8 @@ def _build_parser() -> argparse.ArgumentParser:
         s.add_argument("--osv", action="store_true",
                        help="deep only: check dependencies against osv.dev (sends public Maven coordinates)")
         s.add_argument("--deep-dir", help="deep only: folder for REA and JADX artifacts")
+        s.add_argument("--mapping", help="R8 or ProGuard mapping.txt of this build: restores class and method names before the code "
+                            "checks, so the rules that read names can run on an obfuscated app")
         s.add_argument("--yes", "-y", action="store_true", help="no menus: use the defaults")
         s.add_argument("--progress", choices=("rich", "lines", "json"), help="how progress is shown")
         s.add_argument(
@@ -109,6 +111,8 @@ def _build_parser() -> argparse.ArgumentParser:
     dp.add_argument("--osv", action="store_true",
                     help="check declared dependencies against osv.dev. Sends only public Maven "
                          "coordinates (group:artifact:version) to api.osv.dev")
+    dp.add_argument("--mapping", help="R8 or ProGuard mapping.txt of this build: restores class and method names before the code "
+                            "checks, so the rules that read names can run on an obfuscated app")
 
     ev = sub.add_parser("evidence", help="evidence bundle: create or verify")
     esub = ev.add_subparsers(dest="evidence_cmd", required=True)
@@ -131,6 +135,8 @@ def _build_parser() -> argparse.ArgumentParser:
     ci.add_argument("--baseline", help="baseline file of accepted risks to apply")
     ci.add_argument("--osv", action="store_true", help="deep only: check dependencies against osv.dev")
     ci.add_argument("--deep-dir", help="deep only: folder for REA and JADX artifacts")
+    ci.add_argument("--mapping", help="R8 or ProGuard mapping.txt of this build: restores class and method names before the code "
+                            "checks, so the rules that read names can run on an obfuscated app")
     ci.add_argument("--min-confidence", type=float, default=0.0,
                     help="ignore findings below this confidence (0 to 1)")
     ci.add_argument("--authorized", action="store_true",
@@ -254,7 +260,7 @@ def _deep(args: argparse.Namespace) -> int:
         "out", "deep-" + os.path.basename(os.path.normpath(args.target)))
     try:
         payload = run_deep(args.target, out_dir, lambda line: print(line, flush=True),
-                           osv=args.osv)
+                           osv=args.osv, mapping=args.mapping)
     except DeepError as e:
         print("error: %s" % e, file=sys.stderr)
         return 2

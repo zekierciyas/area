@@ -26,8 +26,13 @@ def tools_dir() -> str:
 
 def tool_path() -> str:
     """PATH with the tools directory first, so installed tools win over system ones."""
+    from .toolchain import jdk_home
+
     t = tools_dir()
     parts = [os.path.join(t, "bin"), os.path.join(t, "node", "bin"), os.path.join(t, "jadx", "bin")]
+    jdk = jdk_home(t)
+    if jdk:
+        parts.insert(0, os.path.join(jdk, "bin"))
     return os.pathsep.join(parts + [os.environ.get("PATH", "")])
 
 
@@ -46,11 +51,23 @@ def jadx_mcp_jar() -> Optional[str]:
 
 
 def tool_env() -> Dict[str, str]:
+    """The environment REA and JADX run in: the tools directory's Node, JDK 25 and Ghidra first."""
+    from .toolchain import ghidra_home, jdk_home
+
     env = dict(os.environ)
     env["PATH"] = tool_path()
     jar = jadx_mcp_jar()
     if jar:
         env["REA_JADX_MCP_JAR"] = jar
+    t = tools_dir()
+    jdk = jdk_home(t)
+    if jdk:
+        env["JAVA_HOME"] = jdk
+    ghidra = ghidra_home(t)
+    if ghidra and not os.environ.get("GHIDRA_INSTALL_DIR"):
+        env["GHIDRA_INSTALL_DIR"] = ghidra
+    # REA's JavaScript graphs of real apps need more than Node's default heap
+    env.setdefault("NODE_OPTIONS", "--max-old-space-size=6144")
     return env
 
 

@@ -34,6 +34,24 @@ class RuleFixtures(unittest.TestCase):
             'URL u = new URL("https://a/x"); u.openConnection().setRequestProperty("Authorization", token); }',
             imports="import java.net.URL;")))
 
+    def test_a_check_named_signature_matches_is_a_validity_check(self):
+        closed = cls('''boolean signatureMatches() { try { return verify(); } catch (Exception e) { return false; } }
+            boolean verify() { return true; }''')
+        opened = cls('''boolean signatureMatches() { try { return verify(); } catch (Exception e) { return true; } }
+            boolean verify() { return true; }''')
+        self.assertNotIn("REA-LOGIC-002", ids(closed))
+        self.assertIn("REA-LOGIC-002", ids(opened))
+
+    def test_a_sealed_value_is_not_a_plain_secret_in_preferences(self):
+        sealed = cls('''void f(Context c, byte[] data) throws Exception {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            byte[] ct = cipher.doFinal(data);
+            c.getSharedPreferences("a", 0).edit().putString("token", Base64.encodeToString(ct, 0)).apply(); }''')
+        plain = cls('''void f(Context c, String t) {
+            c.getSharedPreferences("a", 0).edit().putString("token", t).apply(); }''')
+        self.assertNotIn("REA-STO-001", ids(sealed))
+        self.assertIn("REA-STO-001", ids(plain))
+
     def test_chains(self):
         def f(i, sev="medium", file="x", snippet="s"):
             return {"id": i, "title": i, "category": "exposure", "severity": sev, "confidence": 0.9,

@@ -5,8 +5,8 @@ C-like text. These rules read that text per function: unsafe C calls, crypto wit
 weak crypto, disabled TLS checks, and debugger or jailbreak checks that nothing acts on. They are
 pattern checks on pseudo code, which is not the original source. Each finding names the function.
 
-Not yet verified against real REA output on this machine: no decompiler provider is installed here, so
-the rules are tested on pseudo code written in the style Ghidra and Hopper produce.
+Checked against real output: `tests/fixtures/rea/native-*.c` are functions Ghidra 12.2 decompiled through
+REA 6.10.1 from the demo's native library. Hopper output is not covered: it was never run here.
 """
 from __future__ import annotations
 
@@ -78,6 +78,17 @@ def _finding(ident, title, cat, sev, fn, text, off, impact, fix, conf, note="", 
             "confidence": conf}
 
 
+def is_stub(fn: str, text: str) -> bool:
+    """An import stub or PLT thunk, not code of the library: Ghidra writes `int system(char *c) { return
+    system(c); }` for the import and `<EXTERNAL>::strcpy` for the external symbol. Findings belong to the
+    functions that call them."""
+    if "<EXTERNAL>" in fn:
+        return True
+    tail = fn.rsplit(":", 1)[-1]
+    body = text.split("{", 1)[-1]
+    return len(text.splitlines()) < 24 and bool(re.search(r"\b%s\s*\(" % re.escape(tail), body))
+
+
 def analyze_pseudocode(functions: Dict[str, str]) -> List[Dict[str, Any]]:
     """Findings from {function name: pseudo C text}. One finding per rule, the worst function as evidence."""
     hits: Dict[str, List[Dict[str, Any]]] = {}
@@ -86,6 +97,8 @@ def analyze_pseudocode(functions: Dict[str, str]) -> List[Dict[str, Any]]:
         hits.setdefault(f["id"], []).append(f)
 
     for fn, text in sorted(functions.items()):
+        if is_stub(fn, text):
+            continue
         for u in UNSAFE:
             for args, off in _calls(text, u):
                 if args and not re.match(r'^"', args[-1] if u != "gets" else "x"):

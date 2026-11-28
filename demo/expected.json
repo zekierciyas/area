@@ -1152,6 +1152,58 @@
       "note": "Found (REA-NAT-005, symbols not stripped) only when the demo is built with the NDK. The test build skips the native library, so the ratchet stays False. A static key and the stack protector are not judged: the protector row is 'unknown' on both variants."
     },
     {
+      "id": "R10",
+      "group": "resilience",
+      "title": "Native method found by its exported name (NativeKey)",
+      "vulnerable": "Java_dev_area_demo_NativeKey_key export",
+      "hardened": "registered in JNI_OnLoad, symbols hidden",
+      "class": "decompiled",
+      "rules": [
+        "REA-JNI-001"
+      ],
+      "needles": [
+        "NativeKey"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "Found (REA-JNI-001) only when the NDK built the native library; the test build has none."
+    },
+    {
+      "id": "R11",
+      "group": "resilience",
+      "title": "Unbounded copy of a Java string in native code (NativeKey.copy)",
+      "vulnerable": "strcpy into a 16 byte buffer",
+      "hardened": "no such function",
+      "class": "decompiled",
+      "rules": [
+        "REA-NATIVE-001"
+      ],
+      "needles": [
+        "NativeKey_copy",
+        "NativeKey_run"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "Found from Ghidra's pseudo code only when the NDK built the library (the test build has none)."
+    },
+    {
+      "id": "R12",
+      "group": "resilience",
+      "title": "Command built from a Java string in native code (NativeKey.run)",
+      "vulnerable": "sprintf then system",
+      "hardened": "no such function",
+      "class": "decompiled",
+      "rules": [
+        "REA-NATIVE-002"
+      ],
+      "needles": [
+        "NativeKey_run"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "Same condition as R11."
+    },
+    {
       "id": "R09",
       "group": "resilience",
       "title": "Debug certificate, v1-only signature, minSdk 21",

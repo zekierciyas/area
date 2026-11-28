@@ -7,6 +7,7 @@ cannot start or a call fails, the caller falls back to the `rea` command line.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import subprocess
 import threading
@@ -14,6 +15,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional
 
 from .rea_bridge import tool_env
+from .toolchain import REA_VERSION
 
 PROTOCOL = "2024-11-05"
 Out = Callable[[str], None]
@@ -21,6 +23,10 @@ Out = Callable[[str], None]
 
 class McpError(Exception):
     pass
+
+
+class ReaVersionError(McpError):
+    """REA runs, but not at the version area is built and tested for."""
 
 
 class McpTimeout(McpError):
@@ -56,11 +62,12 @@ class McpSession:
     """One `rea --mcp` process. Use as a context manager."""
 
     def __init__(self, rea: str, out: Optional[Out] = None, prefix: str = "rea: ",
-                 start_timeout: float = 30.0):
+                 start_timeout: float = 30.0, enforce_version: bool = True):
         self.rea = rea
         self.out = out or (lambda s: None)
         self.prefix = prefix
         self.start_timeout = start_timeout
+        self.enforce_version = enforce_version
         self.proc: Optional[subprocess.Popen] = None
         self._lines: "queue.Queue[Optional[str]]" = queue.Queue()
         self._next = 0
@@ -86,6 +93,13 @@ class McpSession:
                                            "clientInfo": {"name": "area", "version": "1"}},
                             self.start_timeout)
         self.server_version = str((res.get("serverInfo") or {}).get("version") or "")
+        if self.enforce_version and self.server_version != REA_VERSION \
+                and not os.environ.get("AREA_ALLOW_REA_VERSION"):
+            self.close()
+            raise ReaVersionError(
+                "REA %s is running, but area is built for REA %s only (tool arguments and evidence "
+                "shapes can differ between versions). Run `area setup` to install the pinned version."
+                % (self.server_version or "of unknown version", REA_VERSION))
         self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
     def close(self) -> None:

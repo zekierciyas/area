@@ -24,9 +24,12 @@ You must own the target or have written permission. A terminal asks you to confi
 | Mode | What it does |
 |---|---|
 | `quick` | seconds. Manifest or plist, secrets, obfuscation level. Needs nothing. |
-| `standard` | seconds. Every built-in check. Needs nothing. The default. |
-| `deep` | minutes. Standard plus REA and JADX code checks. Needs `area setup`. |
+| `standard` | seconds. Every built-in check plus REA's audit, signature, package and native hardening steps. The default. Needs the REA toolchain (installed once). |
+| `deep` | minutes. Standard plus REA's other steps, JADX code checks and native decompilation. |
 | `--osv` | adds a dependency vulnerability lookup to deep. Sends public Maven coordinates to osv.dev. |
+| `REA is required` | standard and deep need the pinned REA toolchain. If it is missing, area scan installs it first (about 1 GB, checksums verified); if that fails there is no result. Only quick runs without REA. |
+| `--mapping` | R8 or ProGuard mapping.txt of the build. Restores class and method names so the rules that read names can run on an obfuscated app. Without it a clean result on obfuscated code is capped at 89 and the report lists the rules that could not run. |
+| `exit 3` | the scan finished and wrote its result, but a REA step failed, so the result does not cover what that step checks. |
 
 Examples:
 
@@ -197,13 +200,13 @@ area doctor
 
 ### area setup
 
-Install REA, Node.js and JADX for deep scans.
+Install the pinned REA toolchain.
 
 ```
 area setup
 ```
 
-Downloads into ~/.area-tools and changes nothing else. Shows each step. Needs a JDK for Android targets.
+Installs into ~/.area-tools and changes nothing else: Node.js, JADX, jadx-headless-mcp, REA 6.10.1, a JDK 25 for Ghidra, Ghidra 12.2 and its decompiler binary (built from Ghidra's own sources when the release has none for your machine). Every download is checked against a pinned SHA-256. About 1 GB. Run again to repair or to finish.
 
 Examples:
 

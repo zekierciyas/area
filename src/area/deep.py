@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import subprocess
 import threading
 import time
@@ -22,10 +24,12 @@ from .models import TargetKind
 from . import osv as osv_mod
 from .pom import find_pom, parse_pom, pom_findings
 from .rea_bridge import find_tool, jadx_mcp_jar, rea_command, tool_env
-from .rea_mcp import McpError, McpSession, McpTimeout, format_rea_log
-from .native import extract_entry, extract_native, features, find_entry
+from .rea_mcp import McpError, McpSession, McpTimeout, ReaVersionError, format_rea_log
+from .native import (ENGINE_HINT, electron_binary, explain_rea_error, extract_entry, extract_native, features,
+                     find_entry)
 from .native_flow import analyze_pseudocode
-from .native_checks import (components_from_package, hardening_findings, il2cpp_findings,
+from .native_checks import (components_from_package, fuse_findings, hardening_findings, il2cpp_findings,
+                            jni_findings,
                             package_findings)
 from .sig_checks import signature_findings
 from .setup import run_streamed
@@ -37,7 +41,14 @@ UNAVAILABLE = "capability_unavailable"
 TIMED_OUT = 124
 # MCP returns a summary view by default where the command line returns everything. These commands
 # need the complete evidence.
-MCP_ARGS: Dict[str, Dict[str, Any]] = {"inspect-apk-signature": {"detail": "complete"}}
+MCP_ARGS: Dict[str, Dict[str, Any]] = {"inspect-apk-signature": {"detail": "complete"},
+                                       "inspect-android-jni-bindings": {"detail": "complete"},
+                                       "analyze-javascript-application": {"detail": "summary"}}
+# The tool that does not call its path argument `path`.
+PATH_ARG = {"analyze-javascript-application": "input_path"}
+# Steps whose evidence area turns into findings. The others only save it.
+INTERPRETED = ("audit", "signature", "package", "hardening", "jni", "native-code", "il2cpp", "fuses",
+               "decompile", "dependencies")
 
 
 class DeepError(Exception):
@@ -92,7 +103,16 @@ def read_pseudocode(folder: str, library: str, limit: int = 4000) -> Dict[str, s
                     text = f.read(400000)
             except OSError:
                 continue
-            out["%s:%s" % (library.split(" ")[0], os.path.splitext(fn)[0])] = text
+            name = os.path.splitext(fn)[0]
+            m = re.search(r"^// name: (\S+)", text, re.M)
+            if m:
+                name = m.group(1)
+                a = re.search(r"^// address: (\S+)", text, re.M)
+                if "%s:%s" % (library.split(" ")[0], name) in out and a:
+                    name = "%s@%s" % (name, a.group(1))     # two functions with one name (a stub and its import)
+            # REA writes a header of `//` comment lines (provider, limitations). Rules read code only.
+            text = "\n".join(ln for ln in text.split("\n") if not ln.startswith("//"))
+            out["%s:%s" % (library.split(" ")[0], name)] = text
             if len(out) >= limit:
                 return out
     return out
@@ -106,7 +126,8 @@ def rea_via_mcp(session: Optional[McpSession], cmd: str, target: str, outfile: s
     if session is None:
         return None
     try:
-        doc = session.call(cmd, dict(MCP_ARGS.get(cmd, {}), path=os.path.abspath(target)), budget)
+        doc = session.call(cmd, dict(MCP_ARGS.get(cmd, {}),
+                                     **{PATH_ARG.get(cmd, "path"): os.path.abspath(target)}), budget)
     except McpTimeout:
         return TIMED_OUT
     except McpError as e:
@@ -228,8 +249,34 @@ def plan(kind: TargetKind, pom: bool = False, level: str = "deep",
     return steps
 
 
+def mapping_args(mapping: Optional[str], target: str, out: Out) -> List[str]:
+    """JADX arguments that restore names from an R8 or ProGuard mapping.txt. Says when the file does not
+    belong to this build (R8 writes a map id into both)."""
+    if not mapping:
+        return []
+    path = os.path.abspath(mapping)
+    if not os.path.isfile(path):
+        raise DeepError("mapping file not found: %s" % mapping)
+    with open(path, encoding="utf-8", errors="replace") as f:
+        head = f.read(4000)
+    m = re.search(r"pg_map_id:\s*([0-9a-f]+)", head)
+    if m:
+        try:
+            with open(target, "rb") as f:
+                import zipfile as _z
+                with _z.ZipFile(f) as z:
+                    blob = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+            if m.group(1).encode() not in blob:
+                out("  warning: the mapping's map id is not in this APK, so it may belong to another build")
+        except (OSError, ValueError):
+            pass
+    out("  names restored from %s" % os.path.basename(path))
+    return ["--mappings-path", path, "-Prename-mappings.format=PROGUARD_FILE",
+            "-Prename-mappings.invert=yes"]
+
+
 def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False,
-             level: str = "deep") -> Dict[str, Any]:
+             level: str = "deep", mapping: Optional[str] = None) -> Dict[str, Any]:
     """Run REA on a target. `standard` runs REA's release-exposure audit (and the APK signature);
     `deep` adds the rest. REA is called through its MCP server (one background process), with the
     command line as fallback."""
@@ -246,12 +293,15 @@ def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False,
     try:
         session.start()
         out("  rea: MCP server started")
+    except ReaVersionError as e:
+        session.close()
+        raise DeepError(str(e))
     except McpError as e:
         out("  rea: MCP not available (%s); using the rea command" % e)
         session.close()
         session = None
     try:
-        return _run_steps(target, out_dir, out, osv, kind, rea, pom, steps, session, level)
+        return _run_steps(target, out_dir, out, osv, kind, rea, pom, steps, session, level, mapping)
     finally:
         if session is not None:
             session.close()
@@ -259,9 +309,10 @@ def run_deep(target: str, out_dir: str, out: Out = print, osv: bool = False,
 
 def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind, rea: str,
                pom: Optional[str], steps: List[str], session: Optional[McpSession],
-               level: str = "deep") -> Dict[str, Any]:
+               level: str = "deep", mapping: Optional[str] = None) -> Dict[str, Any]:
     findings: List[Dict[str, Any]] = []
     verdicts: List[Dict[str, Any]] = []
+    names_info: Optional[Dict[str, Any]] = None
     coverage: List[str] = []
     log: List[Dict[str, Any]] = []
     t0 = time.time()
@@ -274,7 +325,7 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
         label = "skipped:" if skipped else "done:" if ok else "FAILED:"
         out("  %s %s in %.1fs" % (label, note, time.time() - started))
         entry = {"step": name, "ok": ok or skipped, "seconds": round(time.time() - started, 1),
-                 "note": note}
+                 "note": note, "interpreted": name in INTERPRETED}
         if skipped:
             entry["skipped"] = True
         log.append(entry)
@@ -371,7 +422,10 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
             reason = ""
             for lname, lpath in libs:
                 outdir = os.path.join(out_dir, "native-code", "%s" % os.path.basename(lpath))
-                os.makedirs(outdir, exist_ok=True)
+                # REA refuses an output folder that exists (it would resume), so start clean and let it
+                # create the folder itself
+                shutil.rmtree(outdir, ignore_errors=True)
+                os.makedirs(os.path.dirname(outdir), exist_ok=True)
                 try:
                     session.call("open-binary", {"path": os.path.abspath(lpath)}, 300)
                     session.call("decompile-all", {"output_directory": os.path.abspath(outdir)},
@@ -380,7 +434,7 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
                     reason = "ran out of its time budget on %s" % lname
                     break
                 except McpError as e:
-                    reason = "REA cannot decompile here (%s)" % str(e)[:160]
+                    reason = explain_rea_error(str(e))
                     break
                 finally:
                     try:
@@ -389,7 +443,10 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
                         pass
                 funcs.update(read_pseudocode(outdir, lname))
             if not funcs:
-                done(name, st, False, reason or "no pseudo code came back", skipped=True)
+                # setup installs the decompiler, so a missing engine is a broken toolchain: a failed
+                # step, not a quiet skip
+                done(name, st, False, reason or "no pseudo code came back",
+                     skipped=reason != ENGINE_HINT)
                 continue
             found = analyze_pseudocode(funcs)
             findings += found
@@ -402,9 +459,13 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
                            "rea-inspect-android-jni-bindings.json", label=name)
             if doc is None:
                 continue
-            counts = (doc.get("normalized_result", {}).get("summary") or {}).get("counts") or {}
-            done(name, st, True, "%s native declaration(s), %s matched, %s unmatched; evidence saved" % (
-                counts.get("declarations", 0), counts.get("matched", 0), counts.get("unmatched", 0)))
+            n = doc.get("normalized_result", doc)
+            binds = n.get("bindings") or []
+            found = jni_findings(doc)
+            findings += found
+            done(name, st, True, "%d native declaration(s), %d matched, %d finding(s); evidence saved" % (
+                len(n.get("declarations") or []), sum(1 for b in binds if b.get("status") == "matched"),
+                len(found)))
         elif name == "il2cpp":
             info = find_entry(target, kind, r"(^|/)global-metadata\.dat$")
             if info is None:
@@ -428,12 +489,20 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
             done(name, st, True, "Flutter app; evidence saved, not interpreted yet")
         elif name == "fuses":
             st = step(i, "REA inspect-electron-fuses")
-            doc = rea_step(i, name, "", "inspect-electron-fuses", "rea-electron-fuses.json", label=name)
+            binary = electron_binary(target)
+            if binary is None:
+                done(name, st, False, "fuses live in the Electron executable, and the target has none "
+                                      "(an asar or a folder without it)", skipped=True)
+                continue
+            doc = rea_step(i, name, "", "inspect-electron-fuses", "rea-electron-fuses.json", tgt=binary,
+                           label=name)
             if doc is None:
                 continue
-            done(name, st, True, "evidence saved, not interpreted yet")
+            found = fuse_findings(doc, os.path.basename(binary))
+            findings += found
+            done(name, st, True, "%d finding(s); evidence saved" % len(found))
         elif name == "javascript":
-            st = step(i, "REA analyze-javascript-application (evidence saved, not interpreted yet)")
+            st = step(i, "REA analyze-javascript-application (evidence is saved, area does not read it yet)")
             doc = rea_step(i, name, "", "analyze-javascript-application",
                            "rea-analyze-javascript-application.json", label=name)
             if doc is None:
@@ -483,7 +552,8 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
                 done(name, st, False, "jadx not found. Run `python3 -m area setup`")
                 continue
             jdir = os.path.join(out_dir, "jadx")
-            code = run_streamed([jadx, "-d", jdir, "--no-res", "--log-level", "INFO", target], out,
+            code = run_streamed([jadx, "-d", jdir, "--no-res", "--log-level", "INFO"]
+                                + mapping_args(mapping, target, out) + [target], out,
                                 "jadx: ", tool_env(), hide=hide_jadx_noise,
                                 timeout=BUDGET["decompile"])
             try:
@@ -495,6 +565,7 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
                 continue
             findings += res["findings"]
             verdicts += res["verdicts"]
+            names_info = res.get("names")
             note = "%d sources checked, %d finding(s), %d verdict(s)" % (
                 res["files_scanned"], len([x for x in res["findings"] if x["severity"] != "info"]),
                 len(res["verdicts"]))
@@ -513,6 +584,8 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
                "steps": log, "target_kind": kind.value,
                "rea": {"version": session.server_version if session else "", "via":
                        "mcp" if session else "cli"}, "evidence": evidence}
+    if names_info:
+        payload["names"] = names_info
     path = os.path.join(out_dir, "rea-findings.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)

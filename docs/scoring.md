@@ -1,6 +1,6 @@
 # Scoring
 
-The scores are deterministic: the same findings give the same scores. Scoring version: 4.
+The scores are deterministic: the same findings give the same scores. Scoring version: 5.
 
 A scan has two scores. They answer different questions, so they are not mixed.
 
@@ -76,6 +76,18 @@ For example, a critical finding at 70% confidence caps the score at 79 (at most 
 at 90% confidence caps it at 59 (at most 59). A confirmed high finding caps at 79, an unconfirmed one
 at 89 (at most 89). Evidence that raises confidence, for example a REA verdict with basis `traced`,
 makes the cap harder. A refuted finding leaves the score.
+
+## Unreadable names: the blind cap
+
+Some rules decide from the names of classes, methods and fields (`isRooted`, a PIN gate, `verifyOtp`,
+`isPremium`). An obfuscator such as R8 renames them, and those rules then cannot run. Their silence is not
+a clean result. When fewer than half of the class and method names in the app's own code are readable
+(a name of one or two characters counts as unreadable), the scan records the rules that could not run
+(`score.blind`), shows them in the report, and caps the RE resistance score at 89, so it cannot be an A.
+`score.blind.rule_coverage` is the share of code rules that could run.
+
+Pass the build's mapping file (`--mapping mapping.txt`, from R8 or ProGuard) and the names are restored
+before the code checks. The rules then run, the cap does not apply, and a clean result means what it says.
 
 ## Not assessed and inconclusive
 

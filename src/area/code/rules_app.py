@@ -84,6 +84,15 @@ def webview_debug(ix: Index, ctx: Ctx) -> List[Hit]:
 
 
 # --- storage
+def _sealed(body: str, value: str) -> bool:
+    """Is the stored value the output of an encryption in this method (`ct = cipher.doFinal(...)`, then
+    `Base64.encodeToString(ct, 0)`)? Then it is ciphertext, not the secret."""
+    for name in set(re.findall(r"[A-Za-z_]\w*", value)):
+        if re.search(r"\b%s\s*=\s*[^;]*\.(doFinal|wrap|update)\(" % re.escape(name), body):
+            return True
+    return False
+
+
 def prefs_secret(ix: Index, ctx: Ctx) -> List[Hit]:
     hits = []
     for m in ix.methods:
@@ -96,7 +105,8 @@ def prefs_secret(ix: Index, ctx: Ctx) -> List[Hit]:
                      "edit" in c.qual.lower() or "pref" in c.qual.lower() or "editor" in c.qual.lower()):
                 key = literal(c.args[0])
                 value = " ".join(c.args[1:])
-                if key and SENS_KEY.search(key) and not re.search(r"(?i)encrypt|cipher|seal|wrap", value):
+                if key and SENS_KEY.search(key) and not re.search(r"(?i)encrypt|cipher|seal|wrap", value) \
+                        and not _sealed(body, value):
                     hits.append(hit_at(m, c.line, 'Preference key "%s".' % key))
     return hits
 

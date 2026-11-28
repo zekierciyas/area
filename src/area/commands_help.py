@@ -25,9 +25,18 @@ COMMANDS: List[Dict[str, Any]] = [
       ["area scan app.apk", "area scan app.apk --level deep -o out/app.json",
        "area scan lib.aar --level deep --osv"],
       [["quick", "seconds. Manifest or plist, secrets, obfuscation level. Needs nothing."],
-       ["standard", "seconds. Every built-in check. Needs nothing. The default."],
-       ["deep", "minutes. Standard plus REA and JADX code checks. Needs `area setup`."],
-       ["--osv", "adds a dependency vulnerability lookup to deep. Sends public Maven coordinates to osv.dev."]]),
+       ["standard", "seconds. Every built-in check plus REA's audit, signature, package and native "
+                    "hardening steps. The default. Needs the REA toolchain (installed once)."],
+       ["deep", "minutes. Standard plus REA's other steps, JADX code checks and native decompilation."],
+       ["--osv", "adds a dependency vulnerability lookup to deep. Sends public Maven coordinates to osv.dev."],
+       ["REA is required", "standard and deep need the pinned REA toolchain. If it is missing, area scan "
+                           "installs it first (about 1 GB, checksums verified); if that fails there is no "
+                           "result. Only quick runs without REA."],
+       ["--mapping", "R8 or ProGuard mapping.txt of the build. Restores class and method names so the rules "
+                     "that read names can run on an obfuscated app. Without it a clean result on obfuscated "
+                     "code is capped at 89 and the report lists the rules that could not run."],
+       ["exit 3", "the scan finished and wrote its result, but a REA step failed, so the result does not "
+                  "cover what that step checks."]]),
     C("ci", "scan", "Scan in a pipeline: fail on a severity, write SARIF",
       "area ci <target> --fail-on critical|high|medium|low [--sarif out.sarif] [--level standard|deep]",
       ["Runs a scan without questions. Exits 1 if a finding at or above the threshold exists "
@@ -73,9 +82,12 @@ COMMANDS: List[Dict[str, Any]] = [
     C("doctor", "setup", "Check what works on this machine and what to fix",
       "area doctor [--json]", ["Lists Python, the area command, the Claude skill, REA, Node, JDK, JADX and the "
                                "Android SDK, with the one-line fix for anything missing."], ["area doctor"]),
-    C("setup", "setup", "Install REA, Node.js and JADX for deep scans",
-      "area setup", ["Downloads into ~/.area-tools and changes nothing else. Shows each step. Needs a JDK for "
-                     "Android targets."], ["area setup"]),
+    C("setup", "setup", "Install the pinned REA toolchain",
+      "area setup", ["Installs into ~/.area-tools and changes nothing else: Node.js, JADX, jadx-headless-mcp, "
+                     "REA 6.10.1, a JDK 25 for Ghidra, Ghidra 12.2 and its decompiler binary (built from "
+                     "Ghidra's own sources when the release has none for your machine). Every download is "
+                     "checked against a pinned SHA-256. About 1 GB. Run again to repair or to finish."],
+      ["area setup"]),
     C("skill", "setup", "Link area into Claude Code as the /area skill",
       "area skill install|remove|status [--dir DIR] [--force]",
       ["Creates a link in ~/.claude/skills. Never touches a real folder in the way."], ["area skill install"]),

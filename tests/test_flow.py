@@ -352,8 +352,19 @@ for line in sys.stdin:
             print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -1,
                   "message": "capability_unavailable: no decompiler provider"}}), flush=True)
             continue
+        if name == "decompile_all" and MODE == "provider":
+            r = {"isError": True, "content": [{"type": "text", "text": json.dumps({"error": {
+                 "code": "provider_unavailable", "message": "Provider selection failed local readiness checks."}})}]}
+            print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+            continue
         if name == "decompile_all":
-            os.makedirs(a["output_directory"], exist_ok=True)
+            # like the real tool: an existing output folder is refused
+            if os.path.exists(a["output_directory"]):
+                r = {"isError": True, "content": [{"type": "text", "text": json.dumps({"error": {
+                     "code": "invalid_request", "message": "Output directory already exists. Pass resume."}})}]}
+                print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+                continue
+            os.makedirs(a["output_directory"])
             with open(os.path.join(a["output_directory"], "FUN_001.c"), "w") as f:
                 f.write("void f(char *s) {\\n  strcpy(buf, s);\\n}\\n")
             with open(os.path.join(a["output_directory"], "manifest.md"), "w") as f:
@@ -380,7 +391,7 @@ class NativeStepTests(unittest.TestCase):
             with open(p, "w") as f:
                 f.write(text)
             os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
-        env = mock.patch.dict(os.environ, {"AREA_TOOLS": self.tools, "AREA_REA": ""})
+        env = mock.patch.dict(os.environ, {"AREA_TOOLS": self.tools, "AREA_REA": "", "AREA_ALLOW_REA_VERSION": "1"})
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop("REA_JADX_MCP_JAR", None)
@@ -395,6 +406,41 @@ class NativeStepTests(unittest.TestCase):
         step = [s for s in payload["steps"] if s["step"] == "native-code"][0]
         self.assertTrue(step["ok"] and not step.get("skipped"))
         self.assertIn("REA-NATIVE-001", [f["id"] for f in payload["findings"]])
+
+    def test_a_second_run_in_the_same_folder_starts_the_export_clean(self):
+        out = os.path.join(self.d, "o")
+        self.deep.run_deep(self.apk, out, lambda s: None)
+        payload = self.deep.run_deep(self.apk, out, lambda s: None)
+        step = [s for s in payload["steps"] if s["step"] == "native-code"][0]
+        self.assertTrue(step["ok"] and not step.get("skipped"), step["note"])
+
+    def test_provider_unavailable_says_what_to_install(self):
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"FAKE_NATIVE_MODE": "provider"}):
+            payload = self.deep.run_deep(self.apk, os.path.join(self.d, "o"), lambda s: None)
+        step = [s for s in payload["steps"] if s["step"] == "native-code"][0]
+        self.assertFalse(step["ok"])               # setup installs the engine: a missing one is a failure
+        self.assertNotIn("skipped", step)
+        self.assertIn("GHIDRA_INSTALL_DIR", step["note"])
+        self.assertIn("rea setup", step["note"])
+
+    def test_explain_rea_error(self):
+        from area.native import explain_rea_error
+        self.assertIn("GHIDRA_INSTALL_DIR", explain_rea_error('x: {"error":{"code":"provider_unavailable"}}'))
+        self.assertIn("already exists", explain_rea_error(
+            'x: {"error":{"code":"invalid_request","message":"Output directory already exists."}}'))
+        self.assertIn("boom", explain_rea_error('x: {"error":{"code":"other","message":"boom"}}'))
+
+    def test_doctor_lists_the_native_decompiler(self):
+        from unittest import mock
+        from area import doctor, native
+        with mock.patch.dict(os.environ, {"GHIDRA_INSTALL_DIR": self.d}):
+            self.assertEqual(native.decompiler_engines(), ["Ghidra (%s)" % self.d])
+        with mock.patch("area.native.decompiler_engines", return_value=[]), \
+                mock.patch("area.toolchain.ghidra_decompiler", return_value=None):
+            row = [r for r in doctor.run_checks() if r["name"] == "native decompiler"][0]
+        self.assertEqual(row["status"], "missing")
+        self.assertIn("area setup", row["fix"])
 
     def test_no_decompiler_provider_is_a_skipped_step(self):
         from unittest import mock

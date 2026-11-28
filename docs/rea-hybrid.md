@@ -28,8 +28,35 @@ on x64 or arm64. A JDK is also needed for Android targets and must be installed 
 command it creates is `~/.area-tools/bin/rea`. To also register REA's MCP server with an agent, run
 `npx rea-agents setup` yourself and restart the agent.
 
-A comprehensive audit includes the REA step. Without REA every scan stays built-in, the scan prints a
-note, and the report says "Analysis depth: built-in static checks only".
+A comprehensive audit includes the REA step, so REA is required above `quick`. A `standard` or `deep` scan
+checks the toolchain first and installs what is missing (once). If REA cannot run, there is no result:
+area never turns a failed REA run into a built-in result. Only `quick` is built-in, and the report says
+"Analysis depth: built-in static checks only".
+
+## The pinned toolchain
+
+REA is used at one fixed version, because tool arguments and evidence shapes change between releases and
+every fixture here was taken from this one. `src/area/toolchain.py` holds every pin:
+
+| Component | Pin | Why |
+|---|---|---|
+| REA | `rea-agents` 6.10.1 | MCP client checks the server version and refuses another one |
+| Node.js | v26.13.1, official SHASUMS | REA runtime |
+| JADX | 1.5.7, SHA-256 | Android decompile |
+| jadx-headless-mcp | 0.7.1, SHA-256 | REA's Android package and JNI tools |
+| JDK | Temurin 25.0.5.1+2, SHA-256 | Ghidra 12.2 needs JDK 25; separate from your own JDK |
+| Ghidra | 12.2, SHA-256 | native decompiler REA uses |
+| Ghidra decompiler binary | built from Ghidra's sources if the release has none for the machine | the release ships linux and windows x64 only |
+
+`area setup` installs all of it into `~/.area-tools`, verifies each download, and checks with
+`rea doctor` that Ghidra is usable. `area doctor` shows what is missing. An environment variable
+`AREA_ALLOW_REA_VERSION=1` lets a different REA run for testing; it is never the default.
+
+To update REA: change `REA_VERSION` (and the pins that go with it) in `toolchain.py`, run
+`scripts/rea_tools.py` and classify every new tool in `src/area/rea_catalog.py` (the test fails until you
+do), refresh the fixtures in `tests/fixtures/rea` from the new version, then run
+`scripts/release_check.py`. Dynamic tools (adb, Frida, debuggers, browser and process capture) are
+classified as out of scope: area never runs what it audits.
 
 ## Running REA: `area deep`
 

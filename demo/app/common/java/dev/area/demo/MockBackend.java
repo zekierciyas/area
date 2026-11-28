@@ -1,6 +1,6 @@
 package dev.area.demo;
 
-/** Canned server. Every value here is made up. */
+/** Canned server. Every value here is made up. Its checks stand in for code that runs on a server. */
 public final class MockBackend implements Backend {
     @Override
     public String login(String user, String pass) {
@@ -32,7 +32,7 @@ public final class MockBackend implements Backend {
     @Override
     public boolean verifyOtp(String token, String otp) {
         Journal.add("> POST /otp/verify");
-        return "424242".equals(otp);
+        return ServerSim.accepts(token, otp);
     }
 
     @Override

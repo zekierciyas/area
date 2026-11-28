@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .models import CATEGORY_WEIGHTS, DEPENDENCY_CATEGORIES, Category, Finding, ScanResult, Severity
 
-SCORING_VERSION = 4
+SCORING_VERSION = 5
 
 PENALTY = {
     Severity.CRITICAL: 40.0,
@@ -25,6 +25,10 @@ PENALTY = {
     Severity.LOW: 5.0,
     Severity.INFO: 0.0,
 }
+
+# When most names in the code are unreadable, the rules that read names cannot run. A result that
+# nothing contradicted is then not a clean result, so the score cannot reach an A.
+BLIND_CAP = 89
 
 # A finding at or above this confidence counts as confirmed for caps.
 CONFIDENT = 0.8
@@ -112,6 +116,17 @@ def score(result: ScanResult) -> Dict[str, Any]:
                     "coverage": int(weight_sum * 100 / total_weight + 0.5)})
         if cap:
             out.update({"cap": cap["severity"], "cap_at": cap["at"], "cap_confident": cap["confident"]})
+        blind = (result.method or {}).get("blind")
+        if blind and blind.get("blind_rules"):
+            total = int(blind.get("rules_total") or 0)
+            nb = len(blind["blind_rules"])
+            out["blind"] = {"readable": blind.get("readable"), "rules": list(blind["blind_rules"]),
+                            "partly": list(blind.get("partly_blind_rules", [])), "cap": BLIND_CAP,
+                            "applied": out["overall"] > BLIND_CAP,
+                            "rule_coverage": int((total - nb) * 100 / total + 0.5) if total else None}
+            if out["overall"] > BLIND_CAP:
+                out["overall"] = BLIND_CAP
+                out["grade"] = grade(BLIND_CAP)
 
     dep: Dict[str, Any] = {"score": None, "grade": "N/A", "assessed": dep_state["assessed"],
                            "inconclusive": dep_state["inconclusive"], "cap": None, "cap_at": None,

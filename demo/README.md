@@ -98,3 +98,12 @@ summary per app (no timestamps or paths). Review the findings by hand once, keep
 and run with `--check tests/fixtures/real` later: it exits 1 on any new or missing finding or changed
 score.
 
+## A release-mode variant
+
+`python3 demo/build.py release-flawed --out out/demo` builds the vulnerable code as a release: not
+debuggable, R8 with renamed classes, a release key and v2 and v3 signatures. The weaknesses stay. It is not
+part of the ground truth (the needles are class names, which R8 renames); it tests what area finds in code
+whose names no longer explain it. `tests/test_demo.py` (`ReleaseBuildTests`) pins the result: flows, TLS,
+crypto and secret findings survive; the rules that read names (PIN, OTP, premium) do not, which is the gap
+phase 20 of PLAN.md closes.
+

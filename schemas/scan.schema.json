@@ -236,6 +236,41 @@
               "type": "integer"
             }
           }
+        },
+        "blind": {
+          "type": "object",
+          "properties": {
+            "readable": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "partly": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "cap": {
+              "type": "integer"
+            },
+            "applied": {
+              "type": "boolean"
+            },
+            "rule_coverage": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
         }
       }
     },

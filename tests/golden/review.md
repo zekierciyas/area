@@ -21,14 +21,14 @@ Findings that count: 1 critical, 0 high, 1 medium, 0 low. Listed but not scored:
 
 ## 2. Scope and method
 
-**Tool:** area 0.2.0 (scoring v4)  
+**Tool:** area 0.2.0 (scoring v5)  
 **REA:** 6.10.1 via mcp  
 **Checks:** manifest, rea  
 
-| REA step | Result | Note |
-|---|---|---|
-| audit | ok | fine |
-| native-code | skipped | no decompiler |
+| REA step | Result | Findings from it | Note |
+|---|---|---|---|
+| audit | ok | yes | fine |
+| native-code | skipped | yes | no decompiler |
 
 **What this result does not cover:**
 

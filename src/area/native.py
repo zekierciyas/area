@@ -129,3 +129,69 @@ def features(target: str, kind: TargetKind) -> set:
             if _is_binary(f.read(4)):
                 found.add("native")
     return found
+
+
+ENGINE_HINT = ("No decompiler engine for native code was found. Set GHIDRA_INSTALL_DIR to an extracted Ghidra "
+               "12.2 or newer (it needs JDK 25 and a decompiler binary for your platform: the release ships "
+               "only linux_x86_64 and win_x86_64), or run `rea setup` to install Hopper. Hopper, IDA and Kuna "
+               "can also be configured through HOPPER_LAUNCHER_PATH, REA_IDA_MCP_CONFIG and REA_KUNA_COMMAND. "
+               "`rea doctor` says what is missing.")
+
+
+def decompiler_engines() -> "list[str]":
+    """Native decompiler engines that the environment points at. REA may know others (`rea doctor`)."""
+    import os
+
+    found = []
+    g = os.environ.get("GHIDRA_INSTALL_DIR", "")
+    if g and os.path.isdir(g):
+        found.append("Ghidra (%s)" % g)
+    for var, label in (("HOPPER_LAUNCHER_PATH", "Hopper"), ("REA_KUNA_COMMAND", "Kuna"),
+                       ("REA_IDA_MCP_CONFIG", "IDA")):
+        v = os.environ.get(var, "")
+        if v and os.path.exists(v):
+            found.append("%s (%s)" % (label, v))
+    for app in ("/Applications/Hopper Disassembler v4.app", "/Applications/Hopper Disassembler.app"):
+        if os.path.isdir(app):
+            found.append("Hopper (%s)" % app)
+    return found
+
+
+def explain_rea_error(message: str) -> str:
+    """A short, actionable reason for a REA decompile error."""
+    import re
+
+    m = re.search(r'"code":\s*"(\w+)"', message)
+    code = m.group(1) if m else ""
+    if code == "provider_unavailable":
+        return ENGINE_HINT
+    if code == "invalid_request" and "already exists" in message:
+        return "REA refused the output folder because it already exists (area bug: report it)"
+    text = re.search(r'"message":\s*"([^"]+)"', message)
+    return "REA cannot decompile here (%s)" % ((text.group(1) if text else message)[:160])
+
+
+def electron_binary(target: str) -> "str | None":
+    """The file that holds the Electron fuses: an app bundle, or the Electron executable next to
+    resources/app.asar. An asar alone has none."""
+    import os
+
+    if not os.path.isdir(target):
+        return None
+    if target.rstrip("/").endswith(".app"):
+        return target
+    names = {"electron", "electron.exe"}
+    for root, dirs, files in os.walk(target):
+        depth = root[len(target):].count(os.sep)
+        if depth > 2:
+            dirs[:] = []
+            continue
+        dirs[:] = [d for d in dirs if d not in ("node_modules", "resources", "locales")]
+        for f in sorted(files):
+            if f.lower() in names or (depth == 0 and f.lower().endswith(".exe")
+                                      and "unins" not in f.lower() and "update" not in f.lower()):
+                return os.path.join(root, f)
+        for d in dirs:
+            if d.endswith(".app"):
+                return os.path.join(root, d)
+    return None

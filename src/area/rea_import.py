@@ -279,15 +279,27 @@ def import_rea(scan: Dict[str, Any], payload: Dict[str, Any]) -> Tuple[Dict[str,
 
     _rebuild_chains(result, rep)
     _merge_notes(result, payload.get("reviewer_notes"), rep)
+    names = payload.get("names")
+    if isinstance(names, dict) and names.get("blind_rules"):
+        result.method["blind"] = {
+            "readable": min(max(float(names.get("readable", 0)), 0.0), 1.0),
+            "names": int(names.get("names", 0)), "rules_total": int(names.get("rules_total", 0)),
+            "blind_rules": [r for r in names["blind_rules"] if isinstance(r, str) and ID_RE.match(r)][:20],
+            "partly_blind_rules": [r for r in names.get("partly_blind_rules", [])
+                                   if isinstance(r, str) and ID_RE.match(r)][:20]}
     if payload.get("steps") is not None:
+        blind = result.method.get("blind")
         result.method = {
             "level": result.method.get("level", ""), "checks": result.method.get("checks", []),
             "steps": [{"step": str(s.get("step", "")), "ok": bool(s.get("ok")),
-                       "skipped": bool(s.get("skipped")), "note": _mask_text(str(s.get("note", "")))[:300]}
+                       "skipped": bool(s.get("skipped")),
+                       "interpreted": bool(s.get("interpreted", True)), "note": _mask_text(str(s.get("note", "")))[:300]}
                       for s in payload.get("steps", []) if isinstance(s, dict)],
             "rea": {"version": str((payload.get("rea") or {}).get("version", ""))[:40],
                     "via": str((payload.get("rea") or {}).get("via", ""))[:10]},
             "evidence_items": len(payload.get("evidence") or [])}
+        if blind:
+            result.method["blind"] = blind
 
     prov = result.provenance
     prov.analysis_mode = "hybrid"

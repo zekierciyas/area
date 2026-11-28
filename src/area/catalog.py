@@ -372,6 +372,20 @@ def _add_native() -> None:
         "global-metadata.dat holds type, method and string names.",
         "Public tools rebuild a readable project from it.",
         "Encrypt or obfuscate the metadata file.", "Read from REA's inspect-il2cpp-metadata.")
+    jni = "Read from REA's inspect-android-jni-bindings (area deep). Static candidates only."
+    CATALOG["REA-JNI-001"] = _e("Native methods are found by their exported names", "low", "obfuscation",
+        "An exported Java_* symbol names the Java class and method that calls it.",
+        "A reverse engineer goes from the Java call straight to the native function.",
+        "Register native methods in JNI_OnLoad, hide other symbols and strip the library.", jni)
+    CATALOG["REA-JNI-002"] = _e("Native methods have no implementation in the shipped libraries", "info",
+        "exposure", "The app declares native methods that no shipped library exports or registers at load time.",
+        "Nothing to exploit by itself. The code is missing or loaded from elsewhere.",
+        "Check where the implementation comes from and remove dead declarations.", jni)
+    CATALOG["REA-FUSE-001"] = _e("file:// pages get extra privileges (Electron fuse)", "medium", "exposure",
+        "The GrantFileProtocolExtraPrivileges fuse lets pages loaded from file:// act like a normal origin.",
+        "Content placed on disk or reached through a link does more than it should.",
+        "Turn the fuse off and serve app pages from a custom protocol.",
+        "Read from REA's inspect-electron-fuses. It shows the fuse, not whether the app loads file:// pages.")
 
 
 PREFIX = {

@@ -215,10 +215,12 @@ def analyze_sources(root: str, inventory: bool = True, library: bool = False, ex
     if not sources:
         raise ValueError("no decompiled .java files under %s" % root)
     from .code.index import Index
-    from .code.rules import analyze
+    from .code.rules import analyze, name_readability
 
-    findings = _scan_rules(sources) + analyze(Index.load(root), library=library, exported=exported,
+    index = Index.load(root)
+    findings = _scan_rules(sources) + analyze(index, library=library, exported=exported,
                                                   components=components)
     findings += _inventory(sources) if inventory else []
     verdicts = _pinning_verdict(sources) + _root_verdict(sources) + _tamper_verdict(sources)
-    return {"findings": findings, "verdicts": verdicts, "files_scanned": len(sources)}
+    return {"findings": findings, "verdicts": verdicts, "files_scanned": len(sources),
+            "names": name_readability(index)}

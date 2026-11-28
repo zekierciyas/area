@@ -149,6 +149,9 @@ TABLE: Dict[str, Row] = {
     "REA-NAT-007": ("CWE-693", "low", ("a separate memory bug exists",), ""),
     "REA-NAT-008": ("", "medium", ("the attacker can repackage the binary",), ""),
     "REA-UNITY-001": ("", "high", ("the attacker has the package",), ""),
+    "REA-JNI-001": ("", "high", ("the attacker has the package",), ""),
+    "REA-JNI-002": ("", "low", ("the missing code matters at run time",), ""),
+    "REA-FUSE-001": ("CWE-693", "low", ("the attacker can place or link file:// content",), ""),
 }
 
 # Families when an id is not in the table.

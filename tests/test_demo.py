@@ -171,8 +171,15 @@ class BuiltApkTests(unittest.TestCase):
         for variant in ("vulnerable", "hardened"):
             apk = build.build_variant(variant, cls.tmp, tools, None, True)
             scan = run_scan(apk, authorized=True).to_dict()
-            payload = run_deep(apk, os.path.join(cls.tmp, variant, "deep"), lambda s: None)
+            mapping = os.path.join(cls.tmp, variant, "mapping.txt")
+            payload = run_deep(apk, os.path.join(cls.tmp, variant, "deep"), lambda s: None,
+                               mapping=mapping if os.path.isfile(mapping) else None)
             cls.merged[variant], _ = import_rea(scan, payload)
+        # the same hardened build without its mapping: names are unreadable
+        apk = os.path.join(cls.tmp, "hardened", "demo-hardened.apk")
+        scan = run_scan(apk, authorized=True).to_dict()
+        payload = run_deep(apk, os.path.join(cls.tmp, "hardened", "deep-nomap"), lambda s: None)
+        cls.unmapped, _ = import_rea(scan, payload)
         cls.expected = evaluate.load_expected()
 
     @classmethod
@@ -205,6 +212,20 @@ class BuiltApkTests(unittest.TestCase):
         loud = [f for f in self.merged["hardened"]["findings"] if f["severity"] != "info"]
         self.assertEqual(loud, [])
 
+    def test_hardened_without_its_mapping_is_not_called_clean(self):
+        """R8 renamed everything, so the rules that read names could not run. The score says so and cannot
+        reach an A, instead of reporting 100 for code that was only partly checked."""
+        s = self.unmapped["score"]
+        self.assertEqual((s["overall"], s["grade"]), (89, "B"))
+        self.assertTrue(s["blind"]["applied"])
+        for rule in ("REA-AUTH-003", "REA-AUTH-004", "REA-BIZ-001", "REA-LOGIC-001", "REA-LOGIC-002"):
+            self.assertIn(rule, s["blind"]["rules"])
+        self.assertLess(s["blind"]["readable"], 0.5)
+        # with the mapping the same build is checked in full and is clean
+        m = self.merged["hardened"]["score"]
+        self.assertEqual((m["overall"], m["grade"]), (100, "A"))
+        self.assertNotIn("blind", m)
+
     def test_vulnerable_scores_badly(self):
         s = self.merged["vulnerable"]["score"]
         want = self.expected["scores"]["vulnerable"]
@@ -225,6 +246,52 @@ class BuiltApkTests(unittest.TestCase):
             out = build.run([build.find_tools(build.find_sdk())["apksigner"], "verify", "--verbose", apk])
             self.assertIn("Verified using %s scheme" % scheme, out)
             self.assertIn("true", [l for l in out.splitlines() if l.startswith("Verified using %s" % scheme)][0])
+
+
+@unittest.skipUnless(toolchain_ready(), "needs the Android SDK, a JDK, and `area setup` (REA and JADX)")
+class ReleaseBuildTests(unittest.TestCase):
+    """The vulnerable code as a release build: not debuggable, R8, a release key, v2 and v3 signatures.
+    Names are gone, so rules that read names are blind. Flows and API-based rules must survive."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        apk = build.build_variant("release-flawed", cls.tmp, build.find_tools(build.find_sdk()), None, True)
+        scan = run_scan(apk, authorized=True).to_dict()
+        payload = run_deep(apk, os.path.join(cls.tmp, "deep"), lambda s: None)
+        cls.scan, _ = import_rea(scan, payload)
+        cls.ids = {f["id"] for f in cls.scan["findings"]}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_release_properties_are_reported_as_fine(self):
+        for gone in ("AREA-MANIFEST-001", "AREA-OBF-001", "AREA-OBF-002", "REA-SIG-001", "REA-SIG-002",
+                     "REA-PKG-001"):
+            self.assertNotIn(gone, self.ids)
+
+    def test_weaknesses_survive_obfuscation(self):
+        for kept in ("AREA-MANIFEST-003", "AREA-MANIFEST-004", "REA-FLOW-001", "REA-FLOW-002", "REA-FLOW-003",
+                     "REA-NET-001", "REA-NET-002", "REA-NET-003", "REA-CRY-003", "REA-CRY-004", "REA-SEC-001",
+                     "REA-AUTH-001", "REA-AUTH-002", "AREA-SECRET-002"):
+            self.assertIn(kept, self.ids)
+        self.assertLess(self.scan["score"]["overall"], 60)
+
+    def test_name_based_rules_are_blind_without_the_mapping_and_say_so(self):
+        for blind in ("REA-AUTH-003", "REA-AUTH-004"):
+            self.assertNotIn(blind, self.ids)
+        self.assertIn("REA-AUTH-003", self.scan["score"]["blind"]["rules"])
+
+    def test_the_mapping_restores_names_and_the_blind_rules_run(self):
+        apk = os.path.join(self.tmp, "release-flawed", "demo-release-flawed.apk")
+        payload = run_deep(apk, os.path.join(self.tmp, "deep-map"), lambda s: None,
+                           mapping=os.path.join(self.tmp, "release-flawed", "mapping.txt"))
+        merged, _ = import_rea(run_scan(apk, authorized=True).to_dict(), payload)
+        ids = {f["id"] for f in merged["findings"]}
+        for found in ("REA-AUTH-003", "REA-AUTH-004"):
+            self.assertIn(found, ids)
+        self.assertNotIn("blind", merged["score"])
 
 
 if __name__ == "__main__":

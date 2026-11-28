@@ -134,7 +134,8 @@ def not_enforced(ix: Index, ctx: Ctx) -> List[Hit]:
 
 
 POSITIVE = {"valid", "trusted", "authentic", "authenticated", "authorized", "verified", "allowed",
-            "permitted", "secure", "safe", "verify", "validate", "authenticate", "authorize"}
+            "permitted", "secure", "safe", "verify", "validate", "authenticate", "authorize", "matches",
+            "match", "matched", "ok", "passed", "intact", "genuine", "same"}
 NEGATIVE = PROTECTION_WORDS
 
 

@@ -15,8 +15,8 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 
 ## Summary
 
-- Items in version 1: 68 real weaknesses and 7 decoys.
-- Expected to be detected today: **66 of 68 (97%)**.
+- Items in version 1: 71 real weaknesses and 7 decoys.
+- Expected to be detected today: **66 of 71 (93%)**.
 - Expected scores: vulnerable at most 59 (grade F). Hardened at least 90 (grade A) with at least 95% coverage.
 - The hardened variant may still report: `REA-CRY-002` (info, the eMRTD decoy (C10)); `REA-SDK-002` (info, library inventory of the APK).
 
@@ -141,11 +141,17 @@ The backend is mocked in the app (`MockBackend`): server responses are canned an
 | R06 | Class loaded by plain name (Reflect) | Class.forName("dev.area.demo...") | direct call | REA/JADX rule | **detected** (REA-REF-001) |
 | R07 | Hard-coded test credentials (Creds) | admin / admin | none | REA/JADX rule | **detected** (REA-AUTH-001) |
 | R08 | Native library: static key, symbols, no stack protector | libdemo.so -g | stripped, -fstack-protector-strong | REA/JADX rule | **missed** (rule REA-NAT-005 exists, evaded) |
+| R10 | Native method found by its exported name (NativeKey) | Java_dev_area_demo_NativeKey_key export | registered in JNI_OnLoad, symbols hidden | REA/JADX rule | **missed** (rule REA-JNI-001 exists, evaded) |
+| R11 | Unbounded copy of a Java string in native code (NativeKey.copy) | strcpy into a 16 byte buffer | no such function | REA/JADX rule | **missed** (rule REA-NATIVE-001 exists, evaded) |
+| R12 | Command built from a Java string in native code (NativeKey.run) | sprintf then system | no such function | REA/JADX rule | **missed** (rule REA-NATIVE-002 exists, evaded) |
 | R09 | Debug certificate, v1-only signature, minSdk 21 | androiddebugkey | release key, v2 and v3, minSdk 26 | REA/JADX rule | **detected** (REA-SIG-001, REA-SIG-002, REA-PKG-001) |
 | P01 | Protections present but ignored (third variant) (planned) | root check result unused | n/a | gap, needs decompiled code | not built yet |
 | P04 | Small optimized app: too few classes to rate obfuscation (planned) | n/a | R8 with optimization merges helper classes | gap, static rule possible | not built yet |
 
 - **R08**: Found (REA-NAT-005, symbols not stripped) only when the demo is built with the NDK. The test build skips the native library, so the ratchet stays False. A static key and the stack protector are not judged: the protector row is 'unknown' on both variants.
+- **R10**: Found (REA-JNI-001) only when the NDK built the native library; the test build has none.
+- **R11**: Found from Ghidra's pseudo code only when the NDK built the library (the test build has none).
+- **R12**: Same condition as R11.
 - **R09**: From REA's inspect-apk-signature and inspect-android-package (area standard and deep).
 - **P01**: Needs a third 'partial' variant. Tests marker-based false negatives.
 - **P04**: Seen in the first run: 61 classes became 16 and area said 'too few classes'. Component classes keep their names by necessity and could be left out of the ratio.
