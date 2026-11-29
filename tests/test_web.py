@@ -180,6 +180,22 @@ class ElectronTests(unittest.TestCase):
             self.assertNotIn(e, ids)
         self.assertFalse(r.to_dict()["score"]["categories"]["anti_tamper"]["inconclusive"])
 
+    def test_ipc_exec_and_open_external(self):
+        bad = (b"const {ipcMain, shell} = require('electron');\n"
+               b"ipcMain.handle('run', (e, cmd) => { require('child_process').exec(cmd); });\n"
+               b"function go(url) { shell.openExternal(url); }\n")
+        r = run_scan(self.asar({"main.js": bad}), authorized=True)
+        ids = self.ids(r)
+        self.assertIn("AREA-ELEC-015", ids)  # IPC argument reaches exec
+        self.assertIn("AREA-ELEC-016", ids)  # openExternal without a URL check
+        good = (b"const {ipcMain, shell} = require('electron');\n"
+                b"ipcMain.handle('open-report', (e, id) => openReport(String(id)));\n"
+                b"function go(url) { if (new URL(url).protocol === 'https:') shell.openExternal(url); }\n")
+        r = run_scan(self.asar({"main.js": good}, "good.asar"), authorized=True)
+        ids = self.ids(r)
+        self.assertNotIn("AREA-ELEC-015", ids)
+        self.assertNotIn("AREA-ELEC-016", ids)
+
     def test_bytecode_counts_as_protected(self):
         r = run_scan(self.asar({"main.jsc": b"\0\1\2", "x.js": b"//"}), authorized=True)
         self.assertNotIn("AREA-JS-001", self.ids(r))

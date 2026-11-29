@@ -262,10 +262,17 @@ def mapping_args(mapping: Optional[str], target: str, out: Out) -> List[str]:
     m = re.search(r"pg_map_id:\s*([0-9a-f]+)", head)
     if m:
         try:
-            with open(target, "rb") as f:
-                import zipfile as _z
-                with _z.ZipFile(f) as z:
-                    blob = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+            import io
+            import zipfile as _z
+
+            blob = b""
+            with _z.ZipFile(target) as z:
+                for n in z.namelist():
+                    if n.endswith(".dex"):
+                        blob += z.read(n)
+                    elif n.endswith(".jar") and z.getinfo(n).file_size < 40 << 20:
+                        with _z.ZipFile(io.BytesIO(z.read(n))) as jar:     # an AAR keeps its code here
+                            blob += b"".join(jar.read(m) for m in jar.namelist() if m.endswith(".class"))
             if m.group(1).encode() not in blob:
                 out("  warning: the mapping's map id is not in this APK, so it may belong to another build")
         except (OSError, ValueError):

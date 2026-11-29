@@ -84,6 +84,8 @@ No MASVS control covers memory hardening directly. IOS-005 and IOS-006 use CODE-
 | AREA-ELEC-012 | NODE_OPTIONS fuse is enabled | anti_debug | medium | RESILIENCE-4 |
 | AREA-ELEC-013 | ASAR integrity validation fuse is disabled | anti_tamper | high | RESILIENCE-2 |
 | AREA-ELEC-014 | OnlyLoadAppFromAsar fuse is disabled | anti_tamper | medium | RESILIENCE-2 |
+| AREA-ELEC-015 | An IPC handler runs a command or code from its argument | exposure | high | PLATFORM-2 |
+| AREA-ELEC-016 | shell.openExternal is called with an unchecked URL | exposure | medium | PLATFORM-2 |
 
 Files under `node_modules` are not judged as application code.
 
@@ -97,6 +99,11 @@ Files under `node_modules` are not judged as application code.
 | AREA-DOTNET-004 | Assembly is not strong-name signed | anti_tamper | low | RESILIENCE-2 |
 | AREA-DOTNET-005 | No debugger detection found | anti_debug | medium | RESILIENCE-4 |
 | AREA-DOTNET-006 | Too few names to judge obfuscation (inconclusive) | obfuscation | info | none |
+| AREA-DOTNET-007 | Weak cryptography is referenced | secrets | medium | CRYPTO-1 |
+| AREA-DOTNET-008 | Certificate validation may be switched off | network | high, medium | NETWORK-1 |
+| AREA-DOTNET-009 | The assembly starts external processes | exposure | medium | CODE-4 |
+| AREA-DOTNET-010 | SQL text looks built by joining strings | exposure | medium | CODE-4 |
+| AREA-DOTNET-011 | An unsafe deserializer is referenced | exposure | high | CODE-4 |
 
 ## Code analysis findings (deep)
 

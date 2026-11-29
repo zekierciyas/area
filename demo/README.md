@@ -91,6 +91,27 @@ first 65 weaknesses found, no decoy reported, and the hardened app at grade A wi
 apps: a library with symbols and no stack protector, and a stripped one with it. They need the NDK, so
 the test build skips them and R08 stays `detected=False` there.
 
+## Platform demos
+
+One vulnerable and one hardened build per platform, with the expected result written before the scan
+(`EXPECT` in `demo/platforms.py`, checked by `tests/test_platforms.py`).
+
+```
+python3 demo/platforms.py build [apk aar dotnet ios js electron]
+python3 demo/platforms.py check [apk aar dotnet ios js electron] --level deep
+```
+
+Sources are in `demo/dotnet`, `demo/ios`, `demo/js` and `demo/electron`. Limits:
+
+- APK: built by `demo/build.py`, judged by the locked ground truth, not `EXPECT`. The hardened APK is scanned with its mapping.
+- AAR: the hardened build scores 89 B without `--mapping` (capped, name rules blind) and 100 A with it.
+- .NET: needs `dotnet build`. Authenticode and strong name cannot be made here, so `AREA-DOTNET-003` and
+  `AREA-DOTNET-004` are allowed on the hardened build.
+- iOS: Objective-C built for macOS, relabelled iOS with `vtool`, ad-hoc signed. No iPhone SDK, so this is
+  not a real IPA from Xcode.
+- Electron: the `electron` binary is a stand-in Mach-O that carries the fuse wire. It is not real Electron.
+- Flutter, Unity, native Windows PE and Swift or UIKit apps cannot be built here.
+
 ## Real apps
 
 `python3 scripts/real_world_check.py <your apps> --level deep --save tests/fixtures/real` writes a stable

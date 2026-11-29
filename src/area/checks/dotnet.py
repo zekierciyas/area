@@ -43,7 +43,9 @@ def names_check(path: str) -> List[Finding]:
             "Build releases with deterministic paths or no embedded PDB path.",
             "<DebugType>none</DebugType>  <!-- or <PathMap> / <Deterministic>true</Deterministic> -->",
             masvs="MASVS-RESILIENCE-3", effort="S", attacker="minutes", conf=0.8))
-    names = [n for n in img.names if not re.search(r"[<>`]", n) and n not in (".ctor", ".cctor")]
+    # names the assembly declares itself; the whole #Strings heap also holds every framework name it uses
+    pool = img.defined_names or img.names
+    names = [n for n in pool if not re.search(r"[<>`]", n) and n not in (".ctor", ".cctor")]
     if len(names) < 20:
         out.append(_finding(
             "AREA-DOTNET-006", "Too few names to judge obfuscation", Category.OBFUSCATION,
@@ -114,4 +116,90 @@ def resilience_check(path: str) -> List[Finding]:
 def secrets_check(path: str) -> List[Finding]:
     img = _image(path)
     us = img.user_strings.encode("ascii", "ignore")
-    return scan_secrets([(path, lambda: img.data), (path + "#US", lambda: us)])
+    blob = img.blob_strings.encode("ascii", "ignore")      # a `const string` is stored here, not in #US
+    return scan_secrets([(path, lambda: img.data), (path + "#US", lambda: us), (path + "#Blob", lambda: blob)])
+
+
+# ---------------------------------------------------------------- code (from metadata names and strings)
+
+WEAK_CRYPTO = ("MD5", "SHA1", "DES", "TripleDES", "RC2", "RijndaelManaged", "MD5CryptoServiceProvider",
+               "SHA1CryptoServiceProvider", "DESCryptoServiceProvider", "TripleDESCryptoServiceProvider",
+               "RC2CryptoServiceProvider", "HMACMD5", "HMACSHA1")
+UNSAFE_DESERIALIZERS = ("BinaryFormatter", "NetDataContractSerializer", "LosFormatter", "SoapFormatter",
+                        "ObjectStateFormatter")
+SQL_BUILT = re.compile(r"(?is)^\s*(select|insert|update|delete)\b.*(['\"]|=\s*)\s*$")
+
+
+@check("dotnet_code", DOTNET, [Category.SECRETS, Category.NETWORK, Category.EXPOSURE], quick=False)
+def code_check(path: str) -> List[Finding]:
+    """What the assembly's metadata says it calls. The names of referenced types and members and the
+    string literals are readable even when the code is obfuscated, but a name shows that something is
+    referenced, not that it runs or what it is called with."""
+    img = _image(path)
+    names = set(img.names)
+
+    def has(n: str) -> bool:
+        # the compiler stores `System.Diagnostics.Process` once and the type name points into its tail
+        return n in names or any(x.endswith("." + n) for x in names)
+
+    def has_part(n: str) -> bool:     # property accessors: get_X, set_X
+        return any(n in x for x in names)
+
+    strings = [s for s in re.split(r"[\n\x00]", img.user_strings) if s]
+    out: List[Finding] = []
+    limits = ("Read from the metadata of the assembly: a referenced type or member name, not decompiled code. "
+              "It shows the API is used, not how, and a renamed framework reference is not seen.")
+    weak = sorted(n for n in WEAK_CRYPTO if has(n))
+    ecb = has("ECB")
+    if weak or ecb:
+        what = weak + (["CipherMode.ECB"] if ecb else [])
+        out.append(_finding(
+            "AREA-DOTNET-007", "Weak cryptography is referenced", Category.SECRETS, Severity.MEDIUM,
+            "metadata", "references: %s" % ", ".join(what),
+            "MD5, SHA-1, DES, RC2 and ECB mode are broken or leak patterns. Hashes made with them are quickly "
+            "cracked and ciphertext can be forged or analyzed.",
+            "Use SHA-256 or better, PBKDF2 or Argon2 for passwords, and AES-GCM with a random nonce.",
+            "var key = Rfc2898DeriveBytes.Pbkdf2(pw, salt, 310000, HashAlgorithmName.SHA256, 32);",
+            masvs="MASVS-CRYPTO-1", effort="S", attacker="hours", conf=0.6, limits=limits))
+    cert_names = ("DangerousAcceptAnyServerCertificateValidator", "ServerCertificateValidationCallback",
+                  "ServerCertificateCustomValidationCallback")
+    if any(has_part(n) for n in cert_names):
+        danger = has_part("DangerousAcceptAnyServerCertificateValidator")
+        out.append(_finding(
+            "AREA-DOTNET-008", "Certificate validation may be switched off", Category.NETWORK,
+            Severity.HIGH if danger else Severity.MEDIUM, "metadata",
+            "references: %s" % ", ".join(n for n in cert_names if has_part(n)),
+            "A callback that accepts every certificate lets anyone on the network read and change the traffic.",
+            "Remove the callback, or compare the certificate with a pinned hash and reject everything else.",
+            "handler.ServerCertificateCustomValidationCallback = (m, cert, chain, e) => cert?.GetCertHashString() == Pinned;",
+            masvs="MASVS-NETWORK-1", effort="S", attacker="minutes", conf=0.8 if danger else 0.5,
+            limits=limits + " A callback that checks something is fine; only the name is seen."))
+    if has("Process") and has("Start") and (has("ProcessStartInfo") or any(
+            "/c " in s or "cmd" in s.lower() or "/bin/sh" in s for s in strings)):
+        out.append(_finding(
+            "AREA-DOTNET-009", "The assembly starts external processes", Category.EXPOSURE, Severity.MEDIUM,
+            "metadata", "references: Process.Start",
+            "A command line built from input runs whatever the input says (command injection).",
+            "Call the API directly. If a process is needed, pass a fixed file name and an argument list, never "
+            "a string built from input.", masvs="MASVS-CODE-4", effort="M", attacker="hours", conf=0.5,
+            limits=limits + " Whether the arguments contain outside data is not traced."))
+    sql = [s for s in strings if SQL_BUILT.match(s) and len(s) > 15]
+    if sql:
+        out.append(_finding(
+            "AREA-DOTNET-010", "SQL text looks built by joining strings", Category.EXPOSURE, Severity.MEDIUM,
+            "#US", sql[0][:160],
+            "A statement that ends in a quote or an equals sign is completed with a variable, which is SQL "
+            "injection when the variable holds outside data.", "Use parameters (@name) instead of joining.",
+            'cmd.CommandText = "SELECT * FROM Customers WHERE Name = @name";',
+            masvs="MASVS-CODE-4", effort="S", attacker="hours", conf=0.45,
+            limits="Judged from the string literal alone."))
+    bad = sorted(n for n in UNSAFE_DESERIALIZERS if has(n))
+    if bad:
+        out.append(_finding(
+            "AREA-DOTNET-011", "An unsafe deserializer is referenced", Category.EXPOSURE, Severity.HIGH,
+            "metadata", "references: %s" % ", ".join(bad),
+            "These serializers build objects of any type named in the data, so crafted input runs code.",
+            "Use a serializer that does not take type names from the data (System.Text.Json, "
+            "DataContractSerializer with known types).", masvs="MASVS-CODE-4", effort="M", attacker="hours",
+            conf=0.7, limits=limits))
+    return out

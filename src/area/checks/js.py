@@ -79,6 +79,15 @@ def _find_fuses(root: str) -> Optional[bytes]:
                 if os.path.isfile(fp) and not os.path.islink(fp) and \
                         os.path.getsize(fp) > 5 * 1024 * 1024:
                     cands.append(fp)
+    # the executable can be small (a launcher): look at files named like Electron too
+    for sub in ("", "Contents/MacOS"):
+        d = os.path.join(root, sub)
+        if os.path.isdir(d):
+            for fn in sorted(os.listdir(d)):
+                fp = os.path.join(d, fn)
+                if fp not in cands and os.path.isfile(fp) and not os.path.islink(fp) and \
+                        fn.lower() in ("electron", "electron.exe") and os.path.getsize(fp) < 2 * 1024 * 1024 * 1024:
+                    cands.append(fp)
     for fp in cands[:8]:
         try:
             with open(fp, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
@@ -167,7 +176,8 @@ def obfuscation_check(path: str) -> List[Finding]:
     longest = max((len(ln) for _, d in code for ln in d.split(b"\n")), default=0)
     markers = sum(len(OBF_MARKER.findall(d)) for _, d in code)
     escapes = sum(len(HEX_ESC.findall(d)) for _, d in code)
-    if markers >= 100 or escapes >= 200:
+    # a small app has few identifiers, so also count how dense the obfuscator's names are
+    if markers >= 100 or escapes >= 200 or (markers >= 10 and markers * 1000 >= 8 * total):
         return out
     limits = ("Heuristic on code shape (line length, identifier patterns). It does not measure "
               "string encryption or control-flow protection.")
@@ -276,7 +286,7 @@ ELECTRON_RULES = [
      "Open DevTools only when the app is not packaged.",
      "if (!app.isPackaged) win.webContents.openDevTools()", 0.5),
     ("AREA-ELEC-008", "Inspector or remote debugging flag in code",
-     rb"--inspect(?:-brk)?\b|--remote-debugging-port",
+     rb"--inspect(?:-brk)?\b|--remote-debugging-port|appendSwitch\(\s*[\"']remote-debugging-port",
      Severity.MEDIUM, Category.ANTI_DEBUG,
      "A debugging port lets other processes attach to the app and run code in it.",
      "Remove debugging switches from release builds and disable the inspect fuses.", "", 0.5),
@@ -302,6 +312,49 @@ def electron_config_check(path: str) -> List[Finding]:
                 masvs="MASVS-PLATFORM-2" if cat == Category.EXPOSURE else "MASVS-RESILIENCE-4",
                 effort="S", attacker="minutes", conf=conf,
                 limits="Pattern match on source. Dead or conditional code can still match."))
+    return out
+
+
+IPC_HANDLER = re.compile(rb"ipcMain\s*\.\s*(?:handle|handleOnce|on|once)\s*\(")
+RUNS_INPUT = re.compile(rb"\b(?:exec|execSync|spawn|spawnSync|execFile|execFileSync)\s*\(\s*[A-Za-z_$]|"
+                        rb"\beval\s*\(|new\s+Function\s*\(")
+OPEN_EXTERNAL = re.compile(rb"openExternal\s*\(\s*([A-Za-z_$][\w$.]*)")
+URL_GUARD = re.compile(rb"new URL\(|startsWith\(|\.has\(|\.includes\(|\.test\(|ALLOW|allowlist|whitelist")
+
+
+@check("electron_ipc", [TargetKind.ELECTRON], [Category.EXPOSURE])
+def electron_ipc_check(path: str) -> List[Finding]:
+    """Main-process code that a compromised or malicious page can drive through IPC or a link."""
+    code = _tree(path).app_code()
+    out: List[Finding] = []
+    run, ext = [], []
+    for name, data in code:
+        for m in IPC_HANDLER.finditer(data):
+            nxt = IPC_HANDLER.search(data, m.end())
+            window = data[m.end(): min(nxt.start() if nxt else len(data), m.end() + 700)]
+            if RUNS_INPUT.search(window):
+                run.append("%s: %s" % (name, data[m.start():m.start() + 60].decode("latin-1").splitlines()[0]))
+        for m in OPEN_EXTERNAL.finditer(data):
+            if not URL_GUARD.search(data[max(0, m.start() - 250): m.end() + 60]):
+                ext.append("%s: openExternal(%s)" % (name, m.group(1).decode("latin-1")))
+    if run:
+        out.append(_finding(
+            "AREA-ELEC-015", "An IPC handler runs a command or code from its argument", Category.EXPOSURE,
+            Severity.HIGH, run[0].split(": ", 1)[0], list_lines(run, 5),
+            "Any page the window loads, including an injected script, can make the main process run a command "
+            "with the user's rights.", "Never pass an IPC argument to exec, spawn or eval. Offer fixed, named "
+            "actions and validate their arguments.", "ipcMain.handle('open-report', (e, id) => openReport(String(id)));",
+            masvs="MASVS-PLATFORM-2", effort="M", attacker="minutes", conf=0.6,
+            limits="Pattern match in the handler's next lines. A check made elsewhere is not seen."))
+    if ext:
+        out.append(_finding(
+            "AREA-ELEC-016", "shell.openExternal is called with an unchecked URL", Category.EXPOSURE,
+            Severity.MEDIUM, ext[0].split(": ", 1)[0], list_lines(ext, 5),
+            "A link in remote or user content can open file:, smb: or custom-protocol URLs and start programs.",
+            "Open only https URLs of a fixed list of hosts.",
+            "if (new URL(url).protocol === 'https:' && ALLOWED.has(new URL(url).host)) shell.openExternal(url);",
+            masvs="MASVS-PLATFORM-2", effort="S", attacker="minutes", conf=0.5,
+            limits="Looks for a check near the call. A check in another function is not seen."))
     return out
 
 

@@ -428,6 +428,61 @@ regression fixture.
 
 Order: 18, 19 (steps 1 to 3), 20, 21. Phase 21 comes last so the measurement is not done twice.
 
+### Phase 23: demo targets for every platform (done, not committed)
+
+Goal: one vulnerable and one hardened build per platform, the expected result written before the scan, so a
+scan result shows a gap in area directly. The work is in `demo/platforms.py` (builders, `EXPECT`, `evaluate`,
+CLI `build` and `check`), `demo/{dotnet,ios,js,electron}/` (sources) and `tests/test_platforms.py`.
+
+State when this was written (568 tests, 1 failing, nothing of this phase committed):
+
+| Platform | Vulnerable | Hardened | Notes |
+|---|---|---|---|
+| AAR | 47/47, 51 F | 89 B without mapping (capped, blind), 100 A with `--mapping` | built from the Android demo classes, R8 `--classfile` for the hardened one, POM next to it |
+| .NET | 12/12, 59 F | 97 A | `dotnet build`; hardened is renamed by `_obfuscate_dotnet`; Authenticode and strong name cannot be made here, so DOTNET-003/004 are allowed |
+| iOS | 14/14, 59 F | 100 A | Objective-C built for macOS, relabelled iOS with `vtool`, PIE cleared by editing the header, ad-hoc signed with entitlements; no iPhone SDK here |
+| JS bundle | 6/6, 61 D | 100 A | directory with bundle, map, `.env` |
+| Electron | 19/19, 62 D | 100 A | folder with a stand-in `electron` Mach-O that carries the fuse wire; NOT real Electron (downloading it was declined) |
+
+Gaps this found and fixed in area: secrets inside `classes.jar` of an AAR were not scanned (now nested jars
+are); .NET had no code rules (added `AREA-DOTNET-007` to `011` from metadata names and strings); `#US` and
+`#Blob` heaps were decoded at the wrong offsets and `const string` secrets live in `#Blob` (new
+`pe._heap_entries`); .NET obfuscation was rated over every referenced name (now over names the assembly
+declares, read from the metadata tables, `pe._defined_names`); Electron had no IPC or `openExternal` rules
+(`AREA-ELEC-015/016`); the fuse reader ignored small executables and `appendSwitch("remote-debugging-port")`;
+JS obfuscation needed 100 markers, so small obfuscated apps were called readable (density rule added).
+
+**Status:** steps 1 to 4 done (569 tests pass, `release_check` ratchet held, `demo/README.md` has the platform section). Step 5 done: `python3 demo/platforms.py check` now covers `apk` too (judged by `ground_truth.py`; R08, R10 to R12 accepted when the NDK built the library). Only step 6 (commit) is open.
+
+**To do, in order**
+1. Fix the one failing test: `tests/test_rule_coverage.py` wants a fixture that names `AREA-ELEC-015` and
+   `AREA-ELEC-016` (add a test that builds a small Electron tree, or move the regex tests so the ids appear).
+2. Run the whole suite (about 3 minutes; `tests/test_platforms.py` builds and deep-scans all targets), then
+   `python3 scripts/release_check.py --skip-tests`.
+3. Regenerate what the new rules touch: `PYTHONPATH=src python3 scripts/render_docs.py`, golden files
+   (`UPDATE_GOLDEN=1 PYTHONPATH=src python3 -m unittest tests.test_quality.GoldenTests`) and check
+   `docs/rules.md`, `catalog.py`, `compliance.py` for the new ids (done for DOTNET-007..011, ELEC-015/016).
+4. Document: `demo/README.md` (a section for the platform demos and the commands `python3 demo/platforms.py
+   build|check`), the limits above, and mark this phase done in PLAN.md.
+5. Add the Android APK demos to the same matrix (`platforms.py` has no `apk` builder; the APK ground truth is
+   still `demo/ground_truth.py`) so one command prints every platform.
+6. Commit in two parts if possible: area fixes (`checks/*`, `pe.py`, `catalog.py`, `compliance.py`, `deep.py`,
+   `docs/rules.md`, tests) and the demos (`demo/*`). Conventional Commits; never push.
+
+**Still open after that**
+- Real Electron: the fuse stand-in is a plain Mach-O. REA's `inspect_electron_fuses` accepted it, but a real
+  Electron build (about 115 MB, `electron-v45.5.0-darwin-arm64.zip`, SHA-256 `00d345b0...82245`) would test
+  the real layout. Ask before downloading; the disk had about 3.9 GB free.
+- Flutter, Unity, native Windows PE and Swift or UIKit iOS apps cannot be built here.
+- .NET has no code-level analysis beyond metadata names and strings; REA's managed tools
+  (`inspect_managed_members` and others) are `planned` in `rea_catalog.py`.
+- iOS checks are string and header based; no real IPA from Xcode was ever scanned.
+- Gaps recorded earlier still stand: flows are one finding per rule with `also:` lines, no measured accuracy on
+  real apps, `javascript` step output is not read, 9 rules have no test (`KNOWN_UNCOVERED`).
+
+Disk note: `~/.area-tools` holds about 1.2 GB (Node, JADX, JDK 25, Ghidra, REA). `out/` holds demo builds and
+`/tmp` holds scan outputs; clean `out/demo/*/work` and `/tmp` scan files if space runs low.
+
 ### Order and risks
 
 Order: 10, 11, 12, 14 (schema first, because 12 and 13 write to it), 13, 15, 16, 17. Phases 12 and 13

@@ -240,10 +240,35 @@ def _network_config_findings(b: "Bundle", lib: bool) -> List[Finding]:
 KEYSTORE_EXT = (".jks", ".keystore", ".bks", ".p12", ".pfx")
 
 
+NESTED_JAR_LIMIT = 40 * 1024 * 1024
+
+
+def _nested_entries(b: "Bundle"):
+    """Members of the jars inside an archive (an AAR keeps its code in classes.jar, which is compressed
+    again, so a string in a class file is invisible to a scan of the outer archive)."""
+    import io
+
+    for n in b.names:
+        if not n.lower().endswith(".jar"):
+            continue
+        try:
+            data = b.read(n)
+            if len(data) > NESTED_JAR_LIMIT:
+                continue
+            jar = zipfile.ZipFile(io.BytesIO(data))
+            for m in jar.namelist():
+                if m.endswith("/") or m.lower().endswith((".png", ".jpg", ".gif", ".ttf", ".so")):
+                    continue
+                yield "%s!%s" % (n, m), (lambda jar=jar, m=m: read_zip_entry(jar, m))
+        except (zipfile.BadZipFile, UnreadableTarget, OSError, ValueError):
+            continue
+
+
 @check("secrets", ANDROID, [Category.SECRETS])
 def secrets_check(path: str) -> List[Finding]:
     b = _bundle(path)
-    out = scan_secrets((n, (lambda n=n: b.read(n))) for n in b.names)
+    entries = [(n, (lambda n=n: b.read(n))) for n in b.names] + list(_nested_entries(b))
+    out = scan_secrets(entries)
     stores = [n for n in b.names if n.lower().endswith(KEYSTORE_EXT)]
     if stores:
         out.append(_finding(

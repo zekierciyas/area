@@ -19,10 +19,98 @@ class DotNetImage:
     authenticode: bool = False
     names: List[str] = field(default_factory=list)  # #Strings heap
     user_strings: str = ""  # #US heap decoded
+    blob_strings: str = ""  # #Blob heap decoded: field constants (`const string X = "..."`) live here
+    defined_names: List[str] = field(default_factory=list)  # names the assembly itself declares (not references)
     version: str = ""
 
     def has(self, marker: bytes) -> bool:
         return marker in self.data
+
+
+def _heap_entries(heap: bytes, drop: int) -> List[str]:
+    """Entries of a #US or #Blob heap. Each starts with a compressed length; the text is UTF-16 and `drop`
+    trailing bytes (the #US flag byte) are not part of it. Entries sit at arbitrary byte offsets, so the
+    length prefixes have to be followed, not guessed."""
+    out: List[str] = []
+    p = 1
+    while 0 < p < len(heap):
+        b = heap[p]
+        if b < 0x80:
+            n, size = b, 1
+        elif b < 0xC0 and p + 1 < len(heap):
+            n, size = ((b & 0x3F) << 8) | heap[p + 1], 2
+        elif p + 3 < len(heap):
+            n, size = ((b & 0x1F) << 24) | (heap[p + 1] << 16) | (heap[p + 2] << 8) | heap[p + 3], 4
+        else:
+            break
+        body = heap[p + size: p + size + n - drop if n >= drop else p + size]
+        if body:
+            out.append(body.decode("utf-16-le", "ignore"))
+        p += size + n
+        if n == 0:
+            continue
+    return out
+
+
+def _coded(counts: List[int], tables: tuple, bits: int) -> int:
+    """Size in bytes of a coded index: 2, or 4 when a target table is too big for the free bits."""
+    return 4 if max((counts[t] for t in tables), default=0) >= (1 << (16 - bits)) else 2
+
+
+def _defined_names(heaps: Dict[str, bytes]) -> List[str]:
+    """Names of the types, fields, methods and parameters the assembly declares, read from the metadata
+    tables. The #Strings heap also holds the names of everything the assembly only references (System.*),
+    which stay readable in an obfuscated assembly, so the heap alone says little about obfuscation. Returns
+    an empty list when the tables cannot be read."""
+    try:
+        t = heaps.get("#~") or heaps.get("#-") or b""
+        strings = heaps.get("#Strings", b"")
+        if len(t) < 24:
+            return []
+        heapsizes = t[6]
+        valid, = struct.unpack_from("<Q", t, 8)
+        p = 24
+        counts = [0] * 64
+        for i in range(64):
+            if valid >> i & 1:
+                counts[i], = struct.unpack_from("<I", t, p)
+                p += 4
+        s = 4 if heapsizes & 1 else 2      # #Strings index
+        g = 4 if heapsizes & 2 else 2      # #GUID index
+        b = 4 if heapsizes & 4 else 2      # #Blob index
+
+        def idx(table: int) -> int:
+            return 4 if counts[table] >= 65536 else 2
+        res_scope = _coded(counts, (0x00, 0x1A, 0x23, 0x01), 2)       # Module, ModuleRef, AssemblyRef, TypeRef
+        type_def_or_ref = _coded(counts, (0x02, 0x01, 0x1B), 2)
+        sizes = {
+            0x00: 2 + s + g * 3,                                         # Module
+            0x01: res_scope + s + s,                                     # TypeRef
+            0x02: 4 + s + s + type_def_or_ref + idx(0x04) + idx(0x06),   # TypeDef
+            0x03: idx(0x04),                                             # FieldPtr
+            0x04: 2 + s + b,                                             # Field
+            0x05: idx(0x06),                                             # MethodPtr
+            0x06: 4 + 2 + 2 + s + b + idx(0x08),                         # MethodDef
+            0x07: idx(0x08),                                             # ParamPtr
+            0x08: 2 + 2 + s,                                             # Param
+        }
+        offsets, off = {}, p
+        for table in range(0x09):
+            offsets[table] = off
+            off += sizes[table] * counts[table]
+        names_at = {0x02: 4, 0x04: 2, 0x06: 8, 0x08: 4}                  # byte offset of the Name column
+        out: List[str] = []
+        for table, col in names_at.items():
+            for row in range(counts[table]):
+                o = offsets[table] + row * sizes[table] + col
+                ref, = struct.unpack_from("<I" if s == 4 else "<H", t, o)
+                end = strings.find(b"\0", ref)
+                name = strings[ref:end if end >= 0 else None].decode("utf-8", "replace")
+                if name and name not in (".ctor", ".cctor", "<Module>") and not name.startswith("<"):
+                    out.append(name)
+        return out
+    except (struct.error, IndexError, KeyError):
+        return []
 
 
 def _rva_to_off(sections: List[tuple], rva: int) -> Optional[int]:
@@ -82,10 +170,9 @@ def parse_dotnet(data: bytes) -> DotNetImage:
             heaps[name] = data[md + off:md + off + min(size, 64 * 1024 * 1024)]
         strings = heaps.get("#Strings", b"")
         img.names = [s.decode("utf-8", "replace") for s in strings.split(b"\0") if s]
-        us = heaps.get("#US", b"")
-        # Entries have arbitrary byte alignment, so decode both phases.
-        img.user_strings = (us.decode("utf-16-le", "ignore") + "\n"
-                            + us[1:].decode("utf-16-le", "ignore"))
+        img.user_strings = "\n".join(_heap_entries(heaps.get("#US", b""), 1))
+        img.defined_names = _defined_names(heaps)
+        img.blob_strings = "\n".join(_heap_entries(heaps.get("#Blob", b""), 0))
         return img
     except (struct.error, IndexError) as e:
         raise ValueError("malformed PE: %s" % e)
