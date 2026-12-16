@@ -38,6 +38,27 @@ class RealWorldCheckTests(unittest.TestCase):
         self.assertTrue(any(c.startswith("resistance:") for c in changes))
         self.assertEqual(rwc.diff(old, old), [])
 
+    def test_review_sheet_round_trip_and_precision(self):
+        doc = _scan()
+        sheet = rwc.review_sheet(doc)
+        entries = rwc.read_sheet(sheet)
+        self.assertEqual(len(entries), len([f for f in doc["findings"] if not f.get("inconclusive")]))
+        self.assertTrue(all(e["verdict"] == "" for e in entries))
+        marked = sheet.replace("Verdict: \n", "Verdict: true\n", 1)
+        marked = marked.replace("Verdict: \n", "Verdict: false\n", 1)
+        p = rwc.precision(rwc.read_sheet(marked))
+        self.assertEqual(p["all"]["true"], 1)
+        self.assertEqual(p["all"]["false"], 1)
+        self.assertEqual(p["all"]["precision"], 50.0)
+        self.assertEqual(p["unmarked"], len(entries) - 2)
+
+    def test_precision_command_reads_sheets(self):
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "a.review.md"), "w") as f:
+            f.write(rwc.review_sheet(_scan()).replace("Verdict: \n", "Verdict: true\n", 1))
+        self.assertEqual(rwc.main(["--precision", d]), 0)
+        self.assertEqual(rwc.main(["--precision", tempfile.mkdtemp()]), 2)
+
     def test_save_then_check_on_a_sample(self):
         d = tempfile.mkdtemp()
         sys.path.insert(0, os.path.join(HERE, "..", "demo"))

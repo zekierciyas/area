@@ -390,6 +390,15 @@ class DeepRunTests(unittest.TestCase):
         with open(os.path.join(out_dir, "rea-findings.json")) as f:
             self.assertEqual(json.load(f)["target_kind"], "android_aar")
 
+    def test_rescan_into_the_same_folder_drops_the_old_sources(self):
+        out_dir = os.path.join(self.d, "o")
+        deep.run_deep(self.aar, out_dir, lambda s: None)
+        stale = os.path.join(out_dir, "jadx", "sources", "a", "Old.java")
+        with open(stale, "w") as f:
+            f.write("class Old {}")
+        deep.run_deep(self.aar, out_dir, lambda s: None)
+        self.assertFalse(os.path.exists(stale))
+
     def test_pom_next_to_the_target_adds_a_dependencies_step(self):
         with open(os.path.join(self.d, "lib.pom"), "w") as f:
             f.write('<project xmlns="http://maven.apache.org/POM/4.0.0"><dependencies>'

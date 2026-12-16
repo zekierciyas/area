@@ -90,6 +90,16 @@ class IndexTests(unittest.TestCase):
         self.assertTrue(self.ix.is_subclass_of(q, "ContentProvider"))
         self.assertFalse(self.ix.is_subclass_of(q, "Activity"))
 
+    def test_a_very_long_or_cyclic_hierarchy_does_not_overflow(self):
+        # obfuscated apps reuse short names; a real AAB went past Python's recursion limit here
+        files = {"p/K%d.java" % i: cls("", "K%d" % i, extends="K%d" % (i + 1)) for i in range(3000)}
+        files["p/K3000.java"] = cls("", "K3000", extends="K0")        # a cycle at the end
+        ix = Index.from_sources(files)
+        self.assertFalse(ix.is_subclass_of(ix.by_name["K0"][0], "Activity"))
+        files["p/K3000.java"] = cls("", "K3000", extends="Activity")
+        ix = Index.from_sources(files)
+        self.assertTrue(ix.is_subclass_of(ix.by_name["K0"][0], "Activity"))
+
     def test_call_graph(self):
         go = self.ix.methods_of(self.ix.by_name["A"][0], "go")[0]
         names = sorted(m.name for m in self.ix.callees_of(go))

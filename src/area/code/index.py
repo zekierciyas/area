@@ -24,6 +24,10 @@ LIBRARY_PREFIXES = (
     "io/flutter/", "com/unity3d/", "com/adjust/", "com/appsflyer/", "com/amplitude/", "com/mixpanel/")
 
 
+# A class name shared by more classes than this is not followed when climbing a hierarchy.
+AMBIGUOUS_NAME = 4
+
+
 class Index:
     def __init__(self, files: List[FileInfo]):
         self.files = files
@@ -40,6 +44,8 @@ class Index:
         self._arities: Dict[int, int] = {}
         self._types: Dict[Tuple[int, str], Optional[str]] = {}
         self._resolved: Dict[Tuple[int, int], List[Method]] = {}
+        self._ancestors: Dict[int, Set[str]] = {}
+        self._by_arity: Dict[Tuple[str, int], List[Method]] = {}
 
     @classmethod
     def load(cls, root: str) -> "Index":
@@ -103,18 +109,33 @@ class Index:
     def body_calls_named(self, m: Method, *names: str) -> List[Call]:
         return [c for c in self.calls(m) if c.name in names]
 
-    def is_subclass_of(self, c: ClassInfo, *supers: str, _seen: Optional[Set[str]] = None) -> bool:
-        seen = _seen or set()
-        if c.qname in seen:
-            return False
-        seen.add(c.qname)
-        for s in c.supers:
-            if s in supers:
-                return True
-            for parent in self.by_name.get(s, []):
-                if self.is_subclass_of(parent, *supers, _seen=seen):
-                    return True
-        return False
+    def _ancestor_names(self, c: ClassInfo) -> Set[str]:
+        """Every superclass and interface name above a class, found once and kept. Obfuscated apps reuse
+        short names, so one name can lead to hundreds of classes: walking them again for every call made a
+        real AAB scan run for hours, and a recursive walk went past Python's limit."""
+        got = self._ancestors.get(id(c))
+        if got is not None:
+            return got
+        names: Set[str] = set()
+        seen = {id(c)}
+        stack = [c]
+        while stack:
+            cur = stack.pop()
+            for s in cur.supers:
+                names.add(s)
+                parents = self.by_name.get(s, [])
+                if len(parents) > AMBIGUOUS_NAME:
+                    continue      # a short obfuscated name shared by many classes tells nothing
+                for parent in parents:
+                    if id(parent) not in seen:
+                        seen.add(id(parent))
+                        stack.append(parent)
+        self._ancestors[id(c)] = names
+        return names
+
+    def is_subclass_of(self, c: ClassInfo, *supers: str) -> bool:
+        names = self._ancestor_names(c)
+        return any(s in names for s in supers)
 
     def methods_of(self, c: ClassInfo, name: str) -> List[Method]:
         return [m for m in c.methods if m.name == name]
@@ -153,6 +174,14 @@ class Index:
         m = re.search(r"\b([A-Z][\w$.]*)(?:<[^;=()]*>)?(?:\[\])*\s+%s\s*(?:=|;|,|:)" % re.escape(name), body)
         return m.group(1).split(".")[-1] if m else None
 
+    def _candidates(self, name: str, arity: int) -> List[Method]:
+        """Methods with this name and number of parameters, listed once (obfuscated names have thousands)."""
+        key = (name, arity)
+        got = self._by_arity.get(key)
+        if got is None:
+            got = self._by_arity[key] = [m for m in self._methods_by_name.get(name, []) if self._arity(m) == arity]
+        return got
+
     def resolve(self, caller: Method, call: Call) -> List[Method]:
         key = (id(caller), call.tok)
         r = self._resolved.get(key)
@@ -167,7 +196,7 @@ class Index:
         if call.kind == "new":
             return [m for t in self.by_name.get(call.name, []) for m in t.methods
                     if m.is_ctor and self._arity(m) == len(call.args)]
-        cands = [m for m in self._methods_by_name.get(call.name, []) if self._arity(m) == len(call.args)]
+        cands = self._candidates(call.name, len(call.args))
         if not cands:
             return []
         last = call.qual.split(".")[-1] if call.qual else ""

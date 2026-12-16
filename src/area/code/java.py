@@ -99,9 +99,12 @@ class FileInfo:
     classes: List[ClassInfo] = field(default_factory=list)
     package: str = ""
     _calls: Dict[Tuple[int, int], List[Call]] = field(default_factory=dict)
+    _rows: Optional[List[str]] = field(default=None, repr=False, compare=False)
 
     def lines(self, line: int, before: int = 0, after: int = 2) -> str:
-        rows = self.raw.split("\n")
+        rows = self._rows
+        if rows is None:
+            rows = self._rows = self.raw.split("\n")      # once per file: this runs for every call site
         lo, hi = max(0, line - 1 - before), min(len(rows), line + after)
         return "\n".join(r.rstrip()[:170] for r in rows[lo:hi])
 

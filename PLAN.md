@@ -426,6 +426,22 @@ type are not renamed.
 Done when high and critical findings reach 80 % precision on the marked set, and each false positive is a
 regression fixture.
 
+Prepared (not run on real apps): `scripts/real_world_check.py --review DIR` writes one sheet per target (each
+finding with evidence, flow path and an empty `Verdict:` line); `--precision DIR` reads the marked sheets and
+prints precision for high and critical findings and per rule family, flags families under 50 % and counts
+unclear and unmarked entries (`tests/test_real_world_check.py`). Still needed from the user: which targets
+are owned (candidates seen on this Mac: `~/Downloads/app-release.aab`, the AARs in `out/` and in the Maven
+cache) and the marks. Not built yet: `--mapping` per target in the script (step 4, with and without mapping).
+Note: AAB manifests are protobuf and not parsed, so an AAB gives less coverage than an APK.
+Found by the first real AAB (9895 JADX files, 58,726 methods, obfuscated): the code analysis ran out of Python's
+recursion limit and, once that was fixed, did not finish in 7 hours. Causes: the class hierarchy walk
+(`is_subclass_of`) repeated for every call and followed short names shared by thousands of classes; `FileInfo.lines`
+split the whole file for each call site; method candidates and call slices were rescanned per statement. Now cached
+(`_ancestor_names`, `AMBIGUOUS_NAME`, `_candidates`, `_SortedCalls`); the analysis takes about 6 minutes there and the
+deep scan of the AAB finished with 24 findings (79 C). Still open: a time budget for the code analysis step, so a
+slow target gives a `skipped` step instead of a scan that never ends (memory peaked near 4 GB); the review sheet
+`out/review/app-release.review.md` waits for the user's marks.
+
 Order: 18, 19 (steps 1 to 3), 20, 21. Phase 21 comes last so the measurement is not done twice.
 
 ### Phase 23: demo targets for every platform (done, not committed)

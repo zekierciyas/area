@@ -559,6 +559,8 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
                 done(name, st, False, "jadx not found. Run `python3 -m area setup`")
                 continue
             jdir = os.path.join(out_dir, "jadx")
+            # jadx only adds and overwrites, so classes from an earlier build would be analyzed again
+            shutil.rmtree(jdir, ignore_errors=True)
             code = run_streamed([jadx, "-d", jdir, "--no-res", "--log-level", "INFO"]
                                 + mapping_args(mapping, target, out) + [target], out,
                                 "jadx: ", tool_env(), hide=hide_jadx_noise,

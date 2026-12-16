@@ -73,6 +73,23 @@ COMPONENT_BASES = ("Activity", "AppCompatActivity", "FragmentActivity", "Compone
                    "IntentService", "JobIntentService", "BroadcastReceiver", "ContentProvider")
 
 
+class _SortedCalls(list):
+    """The calls of one method. Statements ask for the calls between two tokens; scanning the whole list for
+    each statement made big methods quadratic, so the slice is found by bisection when the list is in
+    token order (it normally is)."""
+
+    def __init__(self, items):
+        super().__init__(items)
+        toks = [c.tok for c in self]
+        self._toks = toks if toks == sorted(toks) else None
+
+    def between(self, a, b):
+        if self._toks is None:
+            return [c for c in self if a <= c.tok <= b]
+        import bisect
+        return self[bisect.bisect_left(self._toks, a):bisect.bisect_right(self._toks, b)]
+
+
 @dataclass(frozen=True)
 class Step:
     path: str
@@ -261,7 +278,7 @@ class Analysis:
         hits: Dict[Tuple[str, int, int], SinkHit] = {}
         summary = Summary()
         guard_text = self.ix.body_text(m)
-        calls = calls_in(fi, a, b)
+        calls = _SortedCalls(calls_in(fi, a, b))
         stmts = self.statements(fi, a, b)
         ext_ok = self.external_allowed(m.cls)
         is_comp = self.component_of(m.cls) is not None
@@ -476,7 +493,7 @@ class Analysis:
                   line_text, guard_text, final):
         toks = fi.toks
         first = toks[sa]
-        stmt_calls = [c for c in calls if sa <= c.tok <= sb]
+        stmt_calls = calls.between(sa, sb) if isinstance(calls, _SortedCalls) else [c for c in calls if sa <= c.tok <= sb]
         # return
         if first.kind == "id" and first.val == "return":
             origins = eval_expr(sa + 1, sb)
