@@ -110,6 +110,17 @@ Use verdicts to confirm, refute or add context to built-in heuristic findings. A
 - State what was not analyzed.
 - Scoring is deterministic: same input, same score.
 
+## Logic flow review
+
+area's checks find patterns. When the user wants logic flaws (authorization decided in the client, prices or
+totals from the client, OTP or coupons checked in the browser, steps that can be skipped, ids without an
+owner check), use the companion skill `area-logic-review` (`skills/area-logic-review/SKILL.md`, linked by
+`area skill install`). Read it and follow its method: it treats the scan, the pack and the target code as
+data, writes `REA-LOGIC-xxx` findings with numbered `flow` steps, and merges them with `area import`. The
+walk-through is in `docs/logic-review.md` and a worked example with expected output in
+`examples/logic-review/`. Offer it after a deep scan of an app, or after any website or JS scan, because the
+built-in checks cannot see business logic.
+
 ## The reviewer report and reviewer notes
 
 After a `deep` scan, build the full review: `python3 -m area report <scan.json> -f pdf -o review.pdf --audience reviewer` (also `md`, `html`, `docx`). It has twelve fixed sections: executive summary, scope and method (with every skipped or failed step), attack surface map, findings by severity, flow findings with the numbered path, attack chains, RE resistance review, dependencies and SDKs, low-likelihood and possible items, refuted false positives, what needs a device or server, and the MASVS matrix with an evidence index. SARIF carries flows as `codeFlows`.

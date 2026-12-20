@@ -37,6 +37,15 @@ radar animation. What it does show:
 In a real terminal (`area scan app.apk` in your own shell) you get the animated spinner, the colors and
 the radar finish.
 
+## Business logic review: `/area-logic-review`
+
+`area skill install` also links a second skill. After a scan, `/area-logic-review` reads area's raw output
+(scan.json, a pack from `area pack`, the website copy or the decompiled code) as data, walks each business
+flow and writes logic findings with numbered flow steps, verdicts and reviewer notes. It merges them with
+`area import`, so the reviewer report, SARIF `codeFlows`, `verify` and `diff` carry them. The flow is in
+[logic-review.md](logic-review.md); a worked example is in
+[examples/logic-review](../examples/logic-review/README.md).
+
 ## Codex and other agents
 
 Anything that can run a shell command can use the CLI. It chooses plain line output on its own when it

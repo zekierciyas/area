@@ -338,7 +338,8 @@ def enrich(result: ScanResult) -> ScanResult:
                 f.attacker_scenario = cat["attack"]
         if f.basis in ("pattern", "native", "decompiled") and f.severity.value != "info":
             f.needs_manual_verification = True
-        if f.basis in ("manifest", "metadata", "flow") or f.chain:
+        # an imported finding keeps the reviewer's own "needs a server to confirm" flag
+        if (f.basis in ("manifest", "metadata", "flow") or f.chain) and f.source != "rea":
             f.needs_manual_verification = False
         ex = FIX_EXAMPLES.get(f.id)
         if ex:

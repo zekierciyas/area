@@ -172,7 +172,10 @@ def _for_llm(scan: Dict[str, Any], parts: List[str], manifest_has: Dict[str, int
           "does what the finding claims. Mark each as confirmed, false positive or unclear, with the line.\"",
           "- \"Look in decompiled/ for places where user input reaches a network call, a file write or a WebView, "
           "that scan.json does not already list.\"",
-          "- \"List the endpoints, hosts and keys the code uses and group them by what an attacker could do with each.\"", ""]
+          "- \"List the endpoints, hosts and keys the code uses and group them by what an attacker could do with each.\"",
+          "- Business logic: follow `skills/area-logic-review/SKILL.md` (or `/area-logic-review` in Claude Code). It walks "
+          "each flow (login, OTP, checkout, roles), writes REA-LOGIC findings with numbered flow steps and merges them with "
+          "`area import scan.json logic-findings.json -o scan.logic.json`.", ""]
     return "\n".join(L)
 
 

@@ -156,6 +156,8 @@ a vulnerable dependency. How they are computed: [docs/scoring.md](docs/scoring.m
 Link the skill (`area skill install`), then use `/area` in Claude Code. The skill asks its questions as
 choices, runs the scan, and shows each step in the chat as it happens. Any agent that can run shell
 commands can use the CLI directly: see [docs/agents.md](docs/agents.md).
+For logic flaws no pattern finds, `/area-logic-review` gives area's raw output to the agent and merges its flow
+findings back: [docs/logic-review.md](docs/logic-review.md), example in [examples/logic-review](examples/logic-review/README.md).
 
 ## Safety
 
@@ -174,6 +176,7 @@ area reads targets and never runs them. Scans, reports and fixes make no network
 | [docs/rules.md](docs/rules.md) | Every rule area can report |
 | [docs/rea-hybrid.md](docs/rea-hybrid.md) | Deep analysis with REA |
 | [docs/agents.md](docs/agents.md) | Claude Code, Codex and other agents |
+| [docs/logic-review.md](docs/logic-review.md) | Business logic review: area's data in an agent |
 | [docs/app.md](docs/app.md) | The desktop app (macOS, early) |
 | [docs/development.md](docs/development.md) | Code layout, adding a check, tests |
 | [demo/README.md](demo/README.md) | Two demo apps with a written answer key |
