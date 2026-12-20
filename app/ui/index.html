@@ -7,82 +7,143 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header><h1>AREA</h1><span class="tag">Anti-Reverse-Engineering Auditor</span></header>
+  <aside id="side">
+    <div class="brand"><span class="word">AREA</span><span class="sub">Anti-Reverse-Engineering Auditor</span></div>
+    <nav>
+      <button class="nav" data-view="scan" id="navScan">New scan</button>
+      <button class="nav" data-view="history" id="navHistory">History</button>
+      <button class="nav" data-view="setup" id="navSetup">Setup</button>
+    </nav>
+    <div class="engine"><span id="dot" class="dot"></span><span id="engineText">Checking engine</span></div>
+  </aside>
+
   <main>
-    <section id="start">
+    <!-- New scan -->
+    <section id="scan" class="view">
+      <h2>New scan</h2>
+      <p class="lead">Point it at an app, a package or a website address. Nothing from the target is ever run.</p>
       <div id="drop" tabindex="0">
+        <div class="glyph" aria-hidden="true">+</div>
         <p class="big">Drop an app here</p>
-        <p class="muted">APK, AAB, AAR, IPA, dylib, Electron app, JS bundle, .NET assembly</p>
-        <input id="target" type="text" placeholder="or type the path" aria-label="Target path" spellcheck="false">
+        <p class="muted">APK, AAB, AAR, IPA, dylib, Electron app, JS bundle, .NET assembly, or a website</p>
+        <input id="target" type="text" placeholder="Path or https://your-site.example" aria-label="Target path or website address" spellcheck="false">
+        <p id="webNote" class="note" hidden>Website scan: area downloads the page, the scripts it declares on the same origin and their
+          source maps with plain GET requests. It does not crawl, log in or run scripts.</p>
         <div class="pick"><button type="button" id="pickFile" class="ghost">Choose file</button>
           <button type="button" id="pickFolder" class="ghost">Choose folder</button></div>
       </div>
-      <div class="row">
-        <label for="level">Level</label>
-        <select id="level">
-          <option value="quick">Quick: static only, seconds</option>
-          <option value="standard" selected>Standard: built-in checks and REA, seconds</option>
-          <option value="deep">Deep: adds decompiled code checks, minutes</option>
-        </select>
+
+      <div class="levels" role="radiogroup" aria-label="Scan level">
+        <label class="level"><input type="radio" name="level" value="quick"><span><b>Quick</b><i>Static only. Seconds.</i></span></label>
+        <label class="level"><input type="radio" name="level" value="standard" checked><span><b>Standard</b><i>Built-in checks and REA. Seconds.</i></span></label>
+        <label class="level"><input type="radio" name="level" value="deep"><span><b>Deep</b><i>Adds decompiled code checks. Minutes.</i></span></label>
       </div>
-      <div class="row">
+
+      <details class="opts"><summary>Options</summary>
         <label for="mapping">mapping.txt</label>
-        <input id="mapping" type="text" placeholder="optional: R8 or ProGuard mapping of this build" spellcheck="false">
-      </div>
+        <input id="mapping" type="text" placeholder="R8 or ProGuard mapping of this build (optional)" spellcheck="false">
+      </details>
+
       <label class="check"><input id="authorized" type="checkbox">
-        I own this target, or I have written permission to test it.</label>
-      <button id="go" disabled>Scan</button>
-      <p id="engine" class="muted"></p>
-      <details><summary>Check this machine</summary>
-        <button type="button" id="doctor" class="ghost">Run doctor</button>
-        <pre id="doctorOut" class="out"></pre></details>
+        <span>I own this target, or I have written permission to test it.</span></label>
+      <button id="go" class="primary" disabled>Start scan</button>
       <p id="startError" class="error" role="alert"></p>
     </section>
 
-    <section id="running" hidden>
-      <h2 id="runTitle">Scanning</h2>
-      <p class="muted" id="runNote">Nothing is run from the target. Deep scans can take minutes.</p>
+    <!-- Running -->
+    <section id="running" class="view" hidden>
+      <div class="hero">
+        <div class="spin" aria-hidden="true"></div>
+        <div><h2 id="runTitle">Scanning</h2><p class="muted" id="runNote">Deep scans of large apps can take minutes.</p></div>
+        <button id="cancel" class="ghost light">Cancel</button>
+      </div>
       <ul id="log" aria-live="polite"></ul>
-      <button id="cancel" class="ghost">Cancel scan</button>
     </section>
 
-    <section id="result" hidden>
+    <!-- Result -->
+    <section id="result" class="view" hidden>
+      <div class="hero cover">
+        <div class="cover-text">
+          <span class="eyebrow">Scan result</span>
+          <h2 id="resName"></h2>
+          <p class="muted" id="resMeta"></p>
+          <div id="chips" class="chips"></div>
+        </div>
+        <div class="rings">
+          <div class="ring-box"><div id="reRing"></div><span class="cap">RE resistance</span></div>
+          <div class="ring-box"><div id="depRing"></div><span class="cap">Dependency risk</span></div>
+        </div>
+      </div>
       <div id="banner" role="status"></div>
-      <div class="scores">
-        <div class="score"><span class="label">RE resistance</span><span id="reScore" class="value"></span></div>
-        <div class="score"><span class="label">Dependency risk</span><span id="depScore" class="value"></span></div>
+      <p class="note" id="analysis"></p>
+
+      <div class="grid">
+        <div>
+          <h3>Findings</h3>
+          <div class="tools">
+            <select id="sevFilter" aria-label="Severity"><option value="">All (no info)</option><option>critical</option><option>high</option>
+              <option>medium</option><option>low</option><option value="info">info</option></select>
+            <input id="search" type="text" placeholder="Search id or title" aria-label="Search findings" spellcheck="false">
+          </div>
+          <ul id="top"></ul>
+        </div>
+        <div>
+          <div id="detail" class="card" hidden>
+            <h3 id="dTitle"></h3>
+            <p class="muted" id="dWhere"></p>
+            <pre class="out" id="dEvidence"></pre>
+            <p id="dImpact"></p>
+            <p id="dFix"></p>
+            <button type="button" class="ghost" id="explain">Explain</button>
+            <button type="button" class="ghost" id="fixSteps">Fix steps</button>
+            <pre class="out" id="dText" hidden></pre>
+          </div>
+          <div class="card">
+            <h3>Report</h3>
+            <div class="row2">
+              <select id="fmt" aria-label="Format"><option value="pdf">PDF</option><option value="html">HTML</option>
+                <option value="md">Markdown</option><option value="docx">DOCX</option><option value="json">JSON</option>
+                <option value="sarif">SARIF</option></select>
+              <select id="aud" aria-label="Audience"><option value="developer">Developer</option>
+                <option value="executive">Executive</option><option value="reviewer">Reviewer</option></select>
+            </div>
+            <button type="button" id="export" class="primary">Export to Downloads</button>
+            <p id="exported" class="muted"></p>
+          </div>
+        </div>
       </div>
-      <p id="counts"></p>
-      <div class="tools">
-        <label for="sevFilter" class="sr">Severity</label>
-        <select id="sevFilter"><option value="">All severities</option><option>critical</option><option>high</option>
-          <option>medium</option><option>low</option><option value="info">info</option></select>
-        <label for="search" class="sr">Search</label>
-        <input id="search" type="text" placeholder="Search id or title" spellcheck="false">
+    </section>
+
+    <!-- History -->
+    <section id="history" class="view" hidden>
+      <h2>History</h2>
+      <p class="lead">Scans saved by this app. Open one to read its findings or export a new report from it.</p>
+      <ul id="histList" class="hist"></ul>
+      <p id="histEmpty" class="muted" hidden>No scans yet.</p>
+    </section>
+
+    <!-- Setup -->
+    <section id="setup" class="view" hidden>
+      <h2>Setup</h2>
+      <div id="installCard" class="card">
+        <h3>Install the area engine</h3>
+        <p id="installLead" class="lead">The app runs the area command line engine. Choose a folder: area is downloaded there
+          from GitHub and installed for you (python3 and git are needed).</p>
+        <input id="installDir" type="text" placeholder="Folder for the download, for example /Users/you/Developer" spellcheck="false" aria-label="Install folder">
+        <div class="pick"><button type="button" id="pickInstall" class="ghost">Choose folder</button>
+          <button type="button" id="install" class="primary">Download and install</button></div>
+        <p class="muted">The repository may not be public yet. If the download fails, clone it yourself, run its installer and
+          point the app to the <code>area</code> command it created:</p>
+        <input id="enginePath" type="text" placeholder="/Users/you/.local/bin/area" spellcheck="false" aria-label="Path of the area command">
+        <div class="pick"><button type="button" id="useEngine" class="ghost">Use this command</button></div>
+        <pre id="installLog" class="out" hidden></pre>
+        <p id="installMsg" class="error" role="status"></p>
       </div>
-      <ul id="top"></ul>
-      <p class="muted" id="analysis"></p>
-      <div id="detail" hidden>
-        <h3 id="dTitle"></h3>
-        <p class="muted" id="dWhere"></p>
-        <pre class="out" id="dEvidence"></pre>
-        <p id="dImpact"></p>
-        <p id="dFix"></p>
-        <button type="button" class="ghost" id="explain">Explain</button>
-        <button type="button" class="ghost" id="fixSteps">Fix steps</button>
-        <pre class="out" id="dText" hidden></pre>
+      <div class="card">
+        <h3>This machine</h3>
+        <button type="button" id="doctor" class="ghost">Run doctor</button>
+        <pre id="doctorOut" class="out" hidden></pre>
       </div>
-      <h3>Report</h3>
-      <div class="row2">
-        <select id="fmt" aria-label="Format"><option value="pdf">PDF</option><option value="html">HTML</option>
-          <option value="md">Markdown</option><option value="docx">DOCX</option><option value="json">JSON</option>
-          <option value="sarif">SARIF</option></select>
-        <select id="aud" aria-label="Audience"><option value="developer">Developer</option>
-          <option value="executive">Executive</option><option value="reviewer">Reviewer</option></select>
-        <button type="button" id="export">Export to Downloads</button>
-      </div>
-      <p id="exported" class="muted"></p>
-      <button id="again">Scan another</button>
     </section>
   </main>
   <script src="main.js"></script>

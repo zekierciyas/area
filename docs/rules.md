@@ -70,6 +70,17 @@ No MASVS control covers memory hardening directly. IOS-005 and IOS-006 use CODE-
 | AREA-JS-002 | Source maps are shipped | obfuscation | high | RESILIENCE-3 |
 | AREA-JS-003 | Secret or key files are shipped | secrets | high | CRYPTO-2 |
 | AREA-JS-004 | Cleartext http:// endpoints in code | network | low | NETWORK-1 |
+| AREA-WEB-000 | Part of the site could not be fetched (inconclusive) | exposure | info | none |
+| AREA-WEB-001 | No Content-Security-Policy header, or one that allows inline script | exposure | medium, low | PLATFORM-2 |
+| AREA-WEB-002 | No Strict-Transport-Security header | network | medium | NETWORK-1 |
+| AREA-WEB-003 | The page is served over http | network | high | NETWORK-1 |
+| AREA-WEB-004 | The page can be framed by other sites | exposure | low | PLATFORM-2 |
+| AREA-WEB-005 | X-Content-Type-Options: nosniff is missing | exposure | low | PLATFORM-2 |
+| AREA-WEB-006 | Cookies without Secure, HttpOnly or SameSite | exposure | medium | STORAGE-1 |
+| AREA-WEB-007 | Scripts from other origins have no integrity attribute | third_party | low | CODE-3 |
+| AREA-WEB-008 | Server software and version are disclosed | exposure | low | CODE-4 |
+| AREA-WEB-009 | CORS allows any origin together with credentials | exposure | high | NETWORK-1 |
+| AREA-WEB-010 | An https page loads resources over http | network | medium | NETWORK-1 |
 | AREA-ELEC-001 | Node integration is enabled in a renderer | exposure | high | PLATFORM-2 |
 | AREA-ELEC-002 | Context isolation is disabled | exposure | high | PLATFORM-2 |
 | AREA-ELEC-003 | Web security is disabled | exposure | high | PLATFORM-2 |

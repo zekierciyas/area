@@ -64,6 +64,8 @@ def detect_kind(path: str) -> TargetKind:
 
 def _detect_dir(path: str) -> TargetKind:
     names = set(os.listdir(path))
+    if "area-web.json" in names:
+        return TargetKind.WEB_JS            # a website snapshot written by `area scan <url>`
     if _has_asar(path) or os.path.isdir(os.path.join(path, "Contents", "Resources", "app")):
         return TargetKind.ELECTRON
     if "package.json" in names and "resources" in names:

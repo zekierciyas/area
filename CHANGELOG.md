@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Website scans: `area scan https://...` downloads the page, its same-origin scripts and their source maps (plain GET
+  requests, no crawling) and runs the JavaScript checks plus new header checks (AREA-WEB-001 to 010).
+- Desktop app: new look based on the PDF report, History of earlier scans, first-run install from GitHub.
+
 - Desktop app skeleton in `app/` (Tauri, macOS): scan, live progress, findings with explain and fix steps, report
   export. The engine stays the command line; `--progress json` events are documented in schemas/progress-events.md.
 - The code analysis step has a time budget (`AREA_CODE_BUDGET`, 900 s). Rules that did not run are listed and the

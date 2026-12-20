@@ -45,7 +45,7 @@ The CLI has these commands: `scan`, `quick`, `ci`, `report`, `findings`, `explai
 
 Report format and audience come from the user's answers: PDF and DOCX are binary and need `-o`. HTML is self-contained and supports dark mode. The PDF has the AREA cover with both scores. Executive reports leave out evidence and code. Reports are English. If the user wants another language, translate the Markdown report and keep ids, paths and code unchanged.
 
-Android (APK, AAB, AAR), iOS (IPA, dylib), Electron (.asar, app directory, macOS .app), JavaScript bundles (.js, .mjs, .map, package directory) and managed .NET assemblies (.dll, .exe) have checks today. Unknown target kinds scan with no checks and get no score. Native Windows PE files are rejected.
+Android (APK, AAB, AAR), iOS (IPA, dylib), Electron (.asar, app directory, macOS .app), JavaScript bundles (.js, .mjs, .map, package directory), managed .NET assemblies (.dll, .exe) and websites (`area scan https://...`) have checks today. A website scan makes plain GET requests to the page, its same-origin scripts and their source maps, and needs the same ownership confirmation; tell the user that before running it. Unknown target kinds scan with no checks and get no score. Native Windows PE files are rejected.
 
 For Electron, scan the full app directory so the Electron fuses can be read. A lone `.asar` leaves anti-tamper and anti-debug inconclusive.
 

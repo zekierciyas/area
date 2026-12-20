@@ -40,6 +40,15 @@ It lists what works on your machine and gives the one-line fix for anything miss
 without installing, too: run `python3 -m area` from the cloned folder with `PYTHONPATH=src`.
 More options: [docs/install.md](docs/install.md).
 
+## Scan a website
+
+```bash
+area scan https://example.com --authorized
+```
+
+Plain GET requests for the page, its same-origin scripts and their source maps, then the JavaScript and header
+checks. No crawling, no login. Only for sites you own or may test.
+
 ## Your first scan
 
 ```bash
@@ -150,8 +159,8 @@ commands can use the CLI directly: see [docs/agents.md](docs/agents.md).
 ## Safety
 
 area reads targets and never runs them. Scans, reports and fixes make no network requests. Only
-`area setup` (downloads tools) and `area scan --level deep --osv` (sends public library names to
-osv.dev) do. Details and responsible use: [SECURITY.md](SECURITY.md).
+`area scan https://...` (plain GET requests to the site you name), `area setup` (downloads tools) and
+`area scan --level deep --osv` (sends public library names to osv.dev) do. Details and responsible use: [SECURITY.md](SECURITY.md).
 
 ## Learn more
 
@@ -164,6 +173,7 @@ osv.dev) do. Details and responsible use: [SECURITY.md](SECURITY.md).
 | [docs/rules.md](docs/rules.md) | Every rule area can report |
 | [docs/rea-hybrid.md](docs/rea-hybrid.md) | Deep analysis with REA |
 | [docs/agents.md](docs/agents.md) | Claude Code, Codex and other agents |
+| [docs/app.md](docs/app.md) | The desktop app (macOS, early) |
 | [docs/development.md](docs/development.md) | Code layout, adding a check, tests |
 | [demo/README.md](demo/README.md) | Two demo apps with a written answer key |
 
@@ -174,16 +184,3 @@ osv.dev) do. Details and responsible use: [SECURITY.md](SECURITY.md).
 - App Store IPAs are encrypted, so scan an unencrypted build for full coverage.
 - Native Windows PE files, AAB manifests (protobuf), 32-bit Mach-O, authentication and privacy controls
   are not covered.
-
-
-## Desktop app (macOS, early)
-
-`app/` holds a Tauri app that runs the same engine: drop an app, pick a level, watch the steps, read the findings
-and export a report. It needs the `area` command (`python3 install.py`) and Rust for building.
-
-```bash
-cd app && npm install && npm run dev      # development window
-cd app && npx tauri build --bundles app   # AREA.app in src-tauri/target/release/bundle/macos
-```
-
-The app has no analysis logic and sends nothing over the network.

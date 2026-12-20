@@ -64,7 +64,9 @@ def run_scan(path: str, authorized: bool, quick: bool = False, progress=None) ->
             progress("start", name, i, len(selected))
         found = fn(path)
         findings.extend(found)
-        categories.update(c.value for c in getattr(fn, "categories", []))
+        # a check that only applies to some targets of its kind says so through `categories_for`
+        cats = fn.categories_for(path) if hasattr(fn, "categories_for") else getattr(fn, "categories", [])
+        categories.update(c.value for c in cats)
         if progress:
             progress("done", name, len(found), len(selected))
 

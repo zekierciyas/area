@@ -27,7 +27,7 @@ from test_android import (AWS_KEY, BAD_MANIFEST, PLAIN_NAMES, SHORT_NAMES,  # no
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # rule ids that only ever produce info or inconclusive findings, so they need no control
 UNMAPPED_OK = {"AREA-MANIFEST-000", "AREA-OBF-000", "IOS-000", "IOS-008", "IOS-009", "IOS-011",
-               "IOS-016", "AREA-JS-000", "AREA-ELEC-009", "AREA-DOTNET-006"}
+               "IOS-016", "AREA-JS-000", "AREA-ELEC-009", "AREA-DOTNET-006", "AREA-WEB-000"}
 HARD_MANIFEST = ("manifest", {}, [("application", {"allowBackup": "false"}, [])])
 HARD_CODE = b"isDebuggerConnected frida GET_SIGNING_CERTIFICATES CertificatePinner"
 

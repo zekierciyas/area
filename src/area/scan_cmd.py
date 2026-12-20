@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import sys
 import threading
 from typing import Any, Dict, List, Optional
@@ -148,7 +149,10 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
         else:
             print("error: " + msg, file=sys.stderr)
 
-    if not os.path.exists(args.target):
+    from .web import WebFetchError, fetch_site, is_url
+
+    site_url = args.target if is_url(args.target) else None
+    if not site_url and not os.path.exists(args.target):
         err("target not found: %s" % args.target)
         return 2
     mp = getattr(args, "mapping", None)
@@ -191,6 +195,19 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
                             "are sent.", False)
 
     t.banner() if interactive and t.mode == "rich" else None
+    if site_url:
+        from urllib.parse import urlparse
+
+        host = re.sub(r"[^A-Za-z0-9.-]", "_", urlparse(site_url).netloc) or "site"
+        try:
+            t.info("fetching %s (the page, its same-origin scripts and their source maps; plain GET requests only)"
+                   % site_url)
+            # next to the output file when there is one, so a program started from a read-only folder works
+            base = os.path.dirname(os.path.abspath(args.output)) if args.output else "out"
+            args.target = fetch_site(site_url, os.path.join(base, host + ".web"), t.info)
+        except (WebFetchError, OSError) as e:
+            err("cannot fetch the site: %s" % e if isinstance(e, OSError) else str(e))
+            return 2
     kind = detect_kind(args.target)
     t.info("target %s (%s), level %s" % (os.path.basename(os.path.normpath(args.target)), kind.value, level))
 

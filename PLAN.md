@@ -527,7 +527,11 @@ mock of the Tauri bridge with a real event stream and scan file. The built windo
 window was visible to the screen tools), so the Rust commands were not exercised through the window: run
 `cd app && npm run dev` and scan once by hand. Also done: a time budget for the code analysis step
 (`AREA_CODE_BUDGET`, default 900 s; rules that did not run are listed and the step fails, exit code 3).
-Not done: compare screen, baseline from the app, first-run toolchain install screen, Windows and Linux, signing
+Later in the same phase: new look (navy sidebar, teal accent, score rings, severity colors of the PDF), History
+(scans saved under Application Support), Setup screen with a GitHub install (`git clone` of a fixed address, then
+`install.py`) and a way to point at an existing `area` command, website scans from the address box (`area scan
+https://...`, `src/area/web.py`, `checks/web.py`, rules AREA-WEB-001 to 010). Not done: compare screen, baseline
+from the app, toolchain (REA) install screen, Windows and Linux, signing
 and notarization, update channel, the model layer.
 
 Engine contract (first, before any UI):

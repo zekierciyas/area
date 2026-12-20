@@ -39,13 +39,27 @@ struct Done {
     scan: Option<serde_json::Value>,
 }
 
+fn home() -> String {
+    std::env::var("HOME").unwrap_or_default()
+}
+
+/// The app's own folder (same place Tauri calls the app data directory on macOS).
+fn support_dir() -> PathBuf {
+    PathBuf::from(home()).join("Library/Application Support/dev.area.app")
+}
+
 /// Where the engine lives. A GUI app does not get the shell PATH, so the usual places are tried too.
 fn engine() -> Option<PathBuf> {
     if let Ok(p) = std::env::var("AREA_BIN") {
         return Some(PathBuf::from(p));
     }
-    let home = std::env::var("HOME").unwrap_or_default();
-    let mut candidates = vec![PathBuf::from(&home).join(".local/bin/area")];
+    if let Ok(saved) = std::fs::read_to_string(support_dir().join("engine.txt")) {
+        let p = PathBuf::from(saved.trim());
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let mut candidates = vec![PathBuf::from(home()).join(".local/bin/area")];
     if let Ok(path) = std::env::var("PATH") {
         candidates.extend(path.split(':').map(|d| PathBuf::from(d).join("area")));
     }
@@ -79,8 +93,11 @@ fn start_scan(
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let out = dir.join(format!("scan-{stamp}.json"));
 
+    // a program started from the Finder runs in "/", which is read-only: give the engine a folder of its own
+    let work = support_dir().join("work");
+    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let mut cmd = Command::new(bin);
-    cmd.arg("scan")
+    cmd.current_dir(&work).arg("scan")
         .arg(&target)
         .args(["--level", &level, "--authorized", "--progress", "json", "-o"])
         .arg(&out);
@@ -105,7 +122,20 @@ fn start_scan(
         if let Some(sess) = app.try_state::<Session>() {
             *sess.pid.lock().unwrap() = None;
         }
-        let scan = std::fs::read_to_string(&out)
+        let mut saved = out.clone();
+        if out.is_file() {
+            let keep = support_dir().join("scans");
+            if std::fs::create_dir_all(&keep).is_ok() {
+                let dest = keep.join(format!("scan-{stamp}.json"));
+                if std::fs::copy(&out, &dest).is_ok() {
+                    saved = dest;
+                }
+            }
+        }
+        if let Some(sess) = app.try_state::<Session>() {
+            *sess.scan_path.lock().unwrap() = Some(saved.clone());
+        }
+        let scan = std::fs::read_to_string(&saved)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok());
         let _ = app.emit("area-done", Done { code, scan });
@@ -173,12 +203,131 @@ fn pick(folder: bool) -> Option<String> {
     if p.is_empty() { None } else { Some(p) }
 }
 
+
+#[derive(Serialize)]
+struct HistoryItem {
+    id: String,
+    time: u64,
+    name: String,
+    level: String,
+    overall: Option<i64>,
+    grade: String,
+    findings: usize,
+}
+
+fn history_id_ok(id: &str) -> bool {
+    id.starts_with("scan-") && id.ends_with(".json")
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+}
+
+/// Earlier scans the app saved, newest first.
+#[tauri::command]
+fn list_history() -> Vec<HistoryItem> {
+    let dir = support_dir().join("scans");
+    let mut items = Vec::new();
+    let Ok(rd) = std::fs::read_dir(&dir) else { return items };
+    for e in rd.flatten() {
+        let id = e.file_name().to_string_lossy().into_owned();
+        if !history_id_ok(&id) { continue; }
+        let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+        let time = e.metadata().and_then(|m| m.modified()).ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+        items.push(HistoryItem {
+            time,
+            name: v["provenance"]["artifact_name"].as_str().unwrap_or("?").to_string(),
+            level: v["method"]["level"].as_str().unwrap_or("?").to_string(),
+            overall: v["score"]["overall"].as_i64(),
+            grade: v["score"]["grade"].as_str().unwrap_or("").to_string(),
+            findings: v["findings"].as_array().map(|a| a.len()).unwrap_or(0),
+            id,
+        });
+    }
+    items.sort_by(|a, b| b.time.cmp(&a.time));
+    items
+}
+
+/// Opens an earlier scan: later explain, fix and export calls then use it.
+#[tauri::command]
+fn open_history(session: State<'_, Session>, id: String) -> Result<serde_json::Value, String> {
+    if !history_id_ok(&id) { return Err("bad id".into()); }
+    let path = support_dir().join("scans").join(&id);
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let v = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    *session.scan_path.lock().unwrap() = Some(path);
+    Ok(v)
+}
+
+#[tauri::command]
+fn delete_history(id: String) -> Result<(), String> {
+    if !history_id_ok(&id) { return Err("bad id".into()); }
+    std::fs::remove_file(support_dir().join("scans").join(id)).map_err(|e| e.to_string())
+}
+
+const REPO_URL: &str = "https://github.com/zekierciyas/area.git";
+
+/// Remembers an existing `area` command (for example one built from a checkout).
+#[tauri::command]
+fn set_engine(path: String) -> Result<String, String> {
+    let p = PathBuf::from(path.trim());
+    if !p.is_file() { return Err("That file does not exist.".into()); }
+    std::fs::create_dir_all(support_dir()).map_err(|e| e.to_string())?;
+    std::fs::write(support_dir().join("engine.txt"), p.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    Ok(p.to_string_lossy().into_owned())
+}
+
+/// First run: clones the project from GitHub into `dir` and runs its installer. Output goes to `install-event`,
+/// the end to `install-done` with `ok` and a message. The address is fixed, never taken from the window.
+#[tauri::command]
+fn install_engine(app: AppHandle, dir: String) -> Result<(), String> {
+    let base = PathBuf::from(dir.trim());
+    if !base.is_dir() { return Err("Choose an existing folder.".into()); }
+    let target = base.join("area");
+    if target.exists() { return Err(format!("{} already exists. Pick another folder or use that checkout.", target.display())); }
+    std::thread::spawn(move || {
+        let say = |line: String| { let _ = app.emit("install-event", line); };
+        let run = |prog: &str, args: &[&str], cwd: &PathBuf| -> bool {
+            say(format!("$ {} {}", prog, args.join(" ")));
+            let child = Command::new(prog).args(args).current_dir(cwd)
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+            let Ok(mut child) = child else { say(format!("cannot start {prog}")); return false };
+            let out = child.stdout.take();
+            let err = child.stderr.take();
+            let a = app.clone();
+            let t1 = std::thread::spawn(move || {
+                if let Some(o) = out { for l in BufReader::new(o).lines().map_while(Result::ok) { let _ = a.emit("install-event", l); } }
+            });
+            let a = app.clone();
+            let t2 = std::thread::spawn(move || {
+                if let Some(o) = err { for l in BufReader::new(o).lines().map_while(Result::ok) { let _ = a.emit("install-event", l); } }
+            });
+            let ok = child.wait().map(|s| s.success()).unwrap_or(false);
+            let _ = t1.join();
+            let _ = t2.join();
+            ok
+        };
+        let done = |ok: bool, msg: String| { let _ = app.emit("install-done", serde_json::json!({"ok": ok, "message": msg})); };
+        if !run("git", &["clone", "--depth", "1", REPO_URL, "area"], &base) {
+            return done(false, "The download failed. If the repository is not public yet, clone it by hand or choose an existing checkout.".into());
+        }
+        if !run("python3", &["install.py", "--no-skill", "--no-anim", "--yes"], &target) {
+            return done(false, "The installer failed. See the log above.".into());
+        }
+        match engine() {
+            Some(p) => done(true, format!("Installed: {}", p.display())),
+            None => done(false, "Installed, but the area command was not found in ~/.local/bin.".into()),
+        }
+    });
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .manage(Session::default())
         .invoke_handler(tauri::generate_handler![
             engine_path, start_scan, cancel_scan, doctor, explain_finding, fix_finding, export_report,
-            reveal, pick
+            reveal, pick, list_history, open_history, delete_history, set_engine, install_engine
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");

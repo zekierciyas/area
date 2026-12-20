@@ -17,6 +17,7 @@ area scan <target> [--level quick|standard|deep] [-o scan.json] [--osv] [--autho
 ```
 
 Detects the target type (APK, AAB, AAR, IPA, dylib, Electron, JS, .NET) and runs the checks.
+A target that starts with http:// or https:// is a website: area downloads the page, its same-origin scripts and their source maps with plain GET requests (no crawling, no guessing paths), then runs the JavaScript checks and header checks on that copy.
 Without --level, a terminal asks which level you want. In scripts the default is standard.
 Writes the result as JSON (to -o, or to stdout) and prints a short summary on screen.
 You must own the target or have written permission. A terminal asks you to confirm; scripts pass --authorized.
@@ -37,6 +38,7 @@ Examples:
 area scan app.apk
 area scan app.apk --level deep -o out/app.json
 area scan lib.aar --level deep --osv
+area scan https://example.com --authorized
 ```
 
 ### area ci
