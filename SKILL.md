@@ -39,7 +39,7 @@ Use `area` if `area doctor` shows the command on the PATH. Otherwise run `python
 | `area ci <target> --fail-on high` | Pipeline gate, optional `--sarif`. Never asks questions. |
 | `area doctor`, `area setup`, `area skill install` | What works here, install REA for deep scans, link this skill. |
 
-The CLI has these commands: `scan`, `quick`, `ci`, `report`, `findings`, `explain`, `fix`, `verify`, `diff`, `baseline`, `doctor`, `setup`, `skill`, `tools`, `detect`, `status`, `deep`, `playbook`, `import`, `evidence` and `audit-masking`. The rarely used ones also work as `area tools <command>`.
+The CLI has these commands: `scan`, `quick`, `ci`, `report`, `findings`, `explain`, `fix`, `verify`, `diff`, `baseline`, `doctor`, `setup`, `skill`, `tools`, `detect`, `status`, `deep`, `playbook`, `import`, `pack`, `evidence` and `audit-masking`. The rarely used ones also work as `area tools <command>`.
 
 `scan` writes the scan JSON (default `out/<name>.area.json`) and prints a short summary. In a script it never asks questions: pass `--level` and `--authorized`. Pass `--authorized` only after the user confirmed ownership or permission in chat. `--yes` skips menus but never stands in for ownership.
 
@@ -64,6 +64,7 @@ Always name both. **RE resistance** is the overall score. **Dependency risk** is
 
 ## Standards, evidence and masking
 
+- `area pack <scan.json> -o <folder or .zip>` saves what a scan produced for reuse: reports, REA evidence, JADX Java, Ghidra pseudo code, binaries (only with `--parts`) and a website copy, plus `MANIFEST.md` and `FOR_LLM.md`. The code folders are not masked, so tell the user to keep the pack private.
 - Every report has a "MASVS coverage" table (OWASP MASVS v2). "No findings" is not a pass, because the checks are heuristics. Auth and Privacy controls are not checked. Say so if the user asks about full MASVS compliance.
 - `area evidence create <scan.json> -o <bundle.zip>` writes a zip with the scan, the Markdown report, one masked evidence file per finding and a SHA-256 manifest. `evidence verify <bundle.zip>` detects edited, missing or extra files. The manifest is not a signature: tell the user to record the printed manifest hash separately.
 - `area audit-masking <files or dirs>` looks for unmasked secrets (also inside zips). Exit 1 means a leak. `report` and `evidence create` run it automatically and refuse to write the output. Secrets without a known shape (plain passwords) cannot be found, so do not paste raw target data into notes.

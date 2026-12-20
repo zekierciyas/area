@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `area pack`: saves a scan's reports, REA evidence, decompiled Java, Ghidra pseudo code, native binaries and site copy as
+  a folder or zip, with a manifest and a guide for LLMs. The desktop app asks where to save reports and packs, and keeps
+  the tool output of every scan so a pack can be made from History later.
+
 - Website scans: `area scan https://...` downloads the page, its same-origin scripts and their source maps (plain GET
   requests, no crawling) and runs the JavaScript checks plus new header checks (AREA-WEB-001 to 010).
 - Desktop app: new look based on the PDF report, History of earlier scans, first-run install from GitHub.

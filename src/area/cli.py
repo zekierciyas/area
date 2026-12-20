@@ -171,6 +171,13 @@ def _build_parser() -> argparse.ArgumentParser:
     pb = sub.add_parser("playbook", help="REA deep-analysis tasks for a target")
     pb.add_argument("target")
 
+    pk = sub.add_parser("pack", help="save a scan's reports, evidence, decompiled code and pseudo code for reuse")
+    pk.add_argument("scan_json")
+    pk.add_argument("-o", "--output", help="folder or .zip to write (not needed with --list)")
+    pk.add_argument("--parts", help="comma-separated: report,evidence,sources,pseudocode,binaries,site "
+                                    "(default: all but binaries)")
+    pk.add_argument("--list", action="store_true", help="print what this scan can put in a pack, as JSON")
+
     im = sub.add_parser("import", help="merge REA findings and verdicts into a scan")
     im.add_argument("scan_json")
     im.add_argument("rea_json")
@@ -426,6 +433,32 @@ def _audit(args: argparse.Namespace) -> int:
     return 0 if not leaks else 1
 
 
+def _pack(args: argparse.Namespace) -> int:
+    from . import pack
+
+    try:
+        if args.list:
+            print(json.dumps(pack.available(args.scan_json), indent=2))
+            return 0
+        if not args.output:
+            print("error: pass -o <folder or .zip>", file=sys.stderr)
+            return 2
+        res = pack.build_pack(args.scan_json, args.output,
+                              [p for p in args.parts.split(",") if p] if args.parts else None)
+    except (OSError, ValueError, KeyError, TypeError, pack.PackError) as e:
+        print("error: cannot pack %s: %s" % (args.scan_json, e), file=sys.stderr)
+        return 2
+    except Exception as e:      # a masking failure in a report stops the pack
+        print("error: pack not written, %s" % e, file=sys.stderr)
+        return 2
+    print("wrote %s (%d files, %d KB)" % (res["output"], res["files"], res["bytes"] >> 10))
+    if res["unmasked"]:
+        print("note: %s are not masked. Keep the pack private." % ", ".join(res["unmasked"]))
+    if res["missing"]:
+        print("note: not available in this scan: %s" % ", ".join(res["missing"]))
+    return 0
+
+
 def _import(args: argparse.Namespace) -> int:
     from .rea_import import import_rea
 
@@ -529,6 +562,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.cmd == "import":
         return _import(args)
+    if args.cmd == "pack":
+        return _pack(args)
     if args.cmd in ("fix", "verify", "diff", "baseline"):
         return _lifecycle(args)
     if args.cmd == "ci":

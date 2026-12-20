@@ -107,8 +107,22 @@
               <select id="aud" aria-label="Audience"><option value="developer">Developer</option>
                 <option value="executive">Executive</option><option value="reviewer">Reviewer</option></select>
             </div>
-            <button type="button" id="export" class="primary">Export to Downloads</button>
+            <button type="button" id="export" class="primary">Save report as...</button>
             <p id="exported" class="muted"></p>
+          </div>
+          <div class="card">
+            <h3>Analysis pack</h3>
+            <p class="muted">Everything the tools produced, as files for another tool or an LLM: scan, reports, REA evidence,
+              decompiled Java, Ghidra pseudo code, the site copy.</p>
+            <div id="packParts"></div>
+            <p id="packWarn" class="note" hidden>Code, pseudo code, binaries and the site copy are not masked and can hold real
+              secrets. Keep the pack private.</p>
+            <div class="row2">
+              <select id="packKind" aria-label="Pack type"><option value="zip">One zip file</option><option value="folder">A folder</option></select>
+              <span></span>
+            </div>
+            <button type="button" id="packGo" class="primary">Save pack as...</button>
+            <p id="packed" class="muted"></p>
           </div>
         </div>
       </div>

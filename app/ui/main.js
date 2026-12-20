@@ -194,6 +194,49 @@ function showResult(code, scan) {
     (m.level === "quick" ? "Quick level: built-in static checks only, REA did not run, so this is not a full audit." :
       "REA ran" + (m.rea && m.rea.version ? " (version " + m.rea.version + ")" : "") + ".");
   renderList();
+  loadPackOptions();
+}
+
+/* ---------- saving ---------- */
+function baseName() {
+  return ($("resName").textContent || "area").replace(/[^A-Za-z0-9._-]+/g, "_");
+}
+
+function showSaved(out, path) {
+  out.textContent = "Saved " + path + " ";
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "ghost"; b.textContent = "Show in Finder";
+  b.addEventListener("click", () => invoke("reveal", { path }));
+  out.appendChild(b);
+}
+
+function formatBytes(n) {
+  return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+}
+
+async function loadPackOptions() {
+  const box = $("packParts");
+  box.replaceChildren();
+  $("packed").textContent = "";
+  let opts = {};
+  try { opts = await invoke("pack_options"); } catch (e) { box.textContent = String(e); return; }
+  for (const [key, o] of Object.entries(opts)) {
+    const label = document.createElement("label");
+    label.className = "check small";
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.value = key; cb.checked = !!o.default;
+    cb.addEventListener("change", warnUnmasked);
+    const t = document.createElement("span");
+    t.textContent = o.label + "  (" + o.files + " file" + (o.files === 1 ? "" : "s") + (o.bytes ? ", " + formatBytes(o.bytes) : "") + ")";
+    label.append(cb, t);
+    box.appendChild(label);
+  }
+  warnUnmasked();
+}
+
+function warnUnmasked() {
+  const risky = ["sources", "pseudocode", "binaries", "site"];
+  $("packWarn").hidden = ![...document.querySelectorAll("#packParts input:checked")].some((i) => risky.includes(i.value));
 }
 
 /* ---------- scan ---------- */
@@ -354,15 +397,32 @@ async function init() {
   });
   $("export").addEventListener("click", async () => {
     const out = $("exported");
+    const ext = $("fmt").value;
+    const dest = await invoke("pick_save", { name: baseName() + "-report." + ext, prompt: "Save the report" });
+    if (!dest) return;
     out.textContent = "Writing...";
     try {
-      const path = await invoke("export_report", { format: $("fmt").value, audience: $("aud").value });
-      out.textContent = "Saved " + path + " ";
-      const b = document.createElement("button");
-      b.type = "button"; b.className = "ghost"; b.textContent = "Show in Finder";
-      b.addEventListener("click", () => invoke("reveal", { path }));
-      out.appendChild(b);
+      await invoke("export_report", { format: ext, audience: $("aud").value, dest });
+      showSaved(out, dest);
     } catch (e) { out.textContent = "Report failed: " + e; }
+  });
+  $("packGo").addEventListener("click", async () => {
+    const out = $("packed");
+    const parts = [...document.querySelectorAll("#packParts input:checked")].map((i) => i.value);
+    if (!parts.length) { out.textContent = "Choose at least one part."; return; }
+    let dest;
+    if ($("packKind").value === "zip") {
+      dest = await invoke("pick_save", { name: baseName() + "-analysis-pack.zip", prompt: "Save the analysis pack" });
+    } else {
+      const dir = await invoke("pick", { folder: true });
+      dest = dir && dir.replace(/\/$/, "") + "/" + baseName() + "-analysis-pack";
+    }
+    if (!dest) return;
+    out.textContent = "Writing... large code folders can take a moment.";
+    try {
+      await invoke("export_pack", { parts, dest });
+      showSaved(out, dest);
+    } catch (e) { out.textContent = "Pack failed: " + e; }
   });
 
   const bin = await checkEngine();

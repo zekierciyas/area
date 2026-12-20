@@ -89,7 +89,8 @@ fn start_scan(
     }
     let bin = engine().ok_or("The area command was not found. Run `python3 install.py` in the project.")?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    let dir = std::env::temp_dir().join("area-app");
+    // one folder per scan: the engine writes its tool output (JADX, REA, site copy) next to the result file
+    let dir = std::env::temp_dir().join("area-app").join(stamp.to_string());
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let out = dir.join(format!("scan-{stamp}.json"));
 
@@ -113,6 +114,7 @@ fn start_scan(
     let stderr = child.stderr.take().ok_or("no output from the engine")?;
     *session.pid.lock().unwrap() = Some(child.id());
     *session.scan_path.lock().unwrap() = Some(out.clone());
+    let dir = dir.clone();
 
     std::thread::spawn(move || {
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
@@ -129,6 +131,7 @@ fn start_scan(
                 let dest = keep.join(format!("scan-{stamp}.json"));
                 if std::fs::copy(&out, &dest).is_ok() {
                     saved = dest;
+                    keep_scan_data(&dir, &keep, stamp);
                 }
             }
         }
@@ -141,6 +144,28 @@ fn start_scan(
         let _ = app.emit("area-done", Done { code, scan });
     });
     Ok(())
+}
+
+/// Moves what the engine wrote next to the result (decompiled code, REA output, the site copy) beside the saved scan,
+/// so that a report or an analysis pack can be made from it later.
+fn keep_scan_data(from: &std::path::Path, keep: &std::path::Path, stamp: u128) {
+    let Ok(entries) = std::fs::read_dir(from) else { return };
+    let prefix = format!("scan-{stamp}.");
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !e.path().is_dir() { continue; }
+        let dest = if name.starts_with(&prefix) {
+            keep.join(&name)                                           // scan-<stamp>.deep / .rea / .data
+        } else if name.ends_with(".web") {
+            let site = keep.join(format!("scan-{stamp}.site"));        // the downloaded copy of a website
+            let _ = std::fs::create_dir_all(&site);
+            site.join(&name)
+        } else { continue };
+        if std::fs::rename(e.path(), &dest).is_err() {
+            let _ = Command::new("mv").arg(e.path()).arg(&dest).status();
+        }
+    }
+    let _ = std::fs::remove_dir_all(from);
 }
 
 /// Stops the running scan (SIGTERM). The engine then ends and `area-done` reports it.
@@ -173,19 +198,49 @@ fn fix_finding(session: State<'_, Session>, id: String) -> Result<String, String
 
 /// Writes a report next to the user's downloads and returns its path.
 #[tauri::command]
-fn export_report(session: State<'_, Session>, format: String, audience: String) -> Result<String, String> {
+fn export_report(session: State<'_, Session>, format: String, audience: String, dest: String) -> Result<String, String> {
     if !FORMATS.contains(&format.as_str()) || !AUDIENCES.contains(&audience.as_str()) {
         return Err("unknown format or audience".into());
     }
     let scan = session.scan_path.lock().unwrap().clone().ok_or("no scan yet")?;
-    let home = std::env::var("HOME").map_err(|_| "no home folder")?;
-    let dir = PathBuf::from(home).join("Downloads");
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let ext = if format == "sarif" { "sarif" } else { format.as_str() };
-    let target = dir.join(format!("area-report-{stamp}.{ext}"));
+    let target = PathBuf::from(&dest);
+    if !target.is_absolute() { return Err("choose a full path".into()); }
     run_engine(&["report", &scan.to_string_lossy(), "-f", &format, "--audience", &audience,
                  "-o", &target.to_string_lossy()])?;
     Ok(target.to_string_lossy().into_owned())
+}
+
+/// What the open scan can put in an analysis pack (JSON from `area pack --list`).
+#[tauri::command]
+fn pack_options(session: State<'_, Session>) -> Result<serde_json::Value, String> {
+    let scan = session.scan_path.lock().unwrap().clone().ok_or("no scan yet")?;
+    let text = run_engine(&["pack", &scan.to_string_lossy(), "--list"])?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
+/// Saves the analysis pack (reports, evidence, decompiled code, pseudo code, site copy) to `dest`: a .zip or a new folder.
+#[tauri::command]
+fn export_pack(session: State<'_, Session>, parts: Vec<String>, dest: String) -> Result<String, String> {
+    const OK: [&str; 6] = ["report", "evidence", "sources", "pseudocode", "binaries", "site"];
+    if parts.is_empty() || parts.iter().any(|p| !OK.contains(&p.as_str())) {
+        return Err("choose what to save".into());
+    }
+    let scan = session.scan_path.lock().unwrap().clone().ok_or("no scan yet")?;
+    if !PathBuf::from(&dest).is_absolute() { return Err("choose a full path".into()); }
+    run_engine(&["pack", &scan.to_string_lossy(), "-o", &dest, "--parts", &parts.join(",")])?;
+    Ok(dest)
+}
+
+/// Save dialog (macOS). Returns None when cancelled.
+#[tauri::command]
+fn pick_save(name: String, prompt: String) -> Option<String> {
+    let clean = |s: &str| s.chars().filter(|c| c.is_alphanumeric() || " ._-".contains(*c)).collect::<String>();
+    let script = format!(
+        "POSIX path of (choose file name with prompt \"{}\" default name \"{}\")", clean(&prompt), clean(&name));
+    let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
+    if !out.status.success() { return None; }
+    let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if p.is_empty() { None } else { Some(p) }
 }
 
 #[tauri::command]
@@ -261,7 +316,12 @@ fn open_history(session: State<'_, Session>, id: String) -> Result<serde_json::V
 #[tauri::command]
 fn delete_history(id: String) -> Result<(), String> {
     if !history_id_ok(&id) { return Err("bad id".into()); }
-    std::fs::remove_file(support_dir().join("scans").join(id)).map_err(|e| e.to_string())
+    let dir = support_dir().join("scans");
+    let base = id.trim_end_matches(".json").to_string();
+    for ext in ["deep", "rea", "data", "site"] {
+        let _ = std::fs::remove_dir_all(dir.join(format!("{base}.{ext}")));
+    }
+    std::fs::remove_file(dir.join(id)).map_err(|e| e.to_string())
 }
 
 const REPO_URL: &str = "https://github.com/zekierciyas/area.git";
@@ -327,7 +387,7 @@ pub fn run() {
         .manage(Session::default())
         .invoke_handler(tauri::generate_handler![
             engine_path, start_scan, cancel_scan, doctor, explain_finding, fix_finding, export_report,
-            reveal, pick, list_history, open_history, delete_history, set_engine, install_engine
+            pack_options, export_pack, pick_save, reveal, pick, list_history, open_history, delete_history, set_engine, install_engine
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");

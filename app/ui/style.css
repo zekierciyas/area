@@ -106,3 +106,5 @@ button.ghost.light { color:#dfe7f2; border-color:#34445f; }
 .grade { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; color:#fff; font-weight:700; }
 .hist .name { font-weight:600; word-break:break-all; }
 #installCard input { margin-top:8px; } #installCard .pick { margin:12px 0; }
+.check.small { margin:6px 0; font-size:13px; align-items:center; }
+#packParts { margin:8px 0 4px; }

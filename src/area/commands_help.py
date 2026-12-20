@@ -97,6 +97,15 @@ COMMANDS: List[Dict[str, Any]] = [
     C("tools", "advanced", "Rarely used commands: area tools <command>",
       "area tools deep|import|playbook|evidence|audit-masking|detect|status ...",
       ["The commands below also work without the `tools` word."], ["area tools detect app.apk"]),
+    C("pack", "advanced", "Save a scan's reports, evidence, decompiled code and pseudo code",
+      "area pack <scan.json> -o <folder or .zip> [--parts report,evidence,sources,pseudocode,binaries,site] [--list]",
+      ["Collects what a scan produced into one folder or zip: scan.json, reviewer and developer reports, REA evidence, "
+       "the decompiled Java (JADX), the native pseudo code (Ghidra through REA), the native binaries and, for a website "
+       "scan, the downloaded copy of the site. MANIFEST.md lists every file with its SHA-256 and FOR_LLM.md explains how "
+       "to hand the pack to an LLM or another tool.",
+       "The scan JSON and the reports are masked. The code, pseudo code, binaries and site copy are not: keep a pack "
+       "private. Binaries are left out unless you ask for them. `--list` shows what a scan can hold."],
+      ["area pack out/app.apk.area.json -o app-pack.zip", "area pack scan.json -o pack --parts report,sources"]),
     C("deep", "advanced", "Run only the REA and JADX step on a target",
       "area deep <target> [--osv] [-o dir]", ["Writes rea-findings.json. `scan --level deep` runs this for you "
                                               "and merges the result."], ["area deep lib.aar --osv"]),

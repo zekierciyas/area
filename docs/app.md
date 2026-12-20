@@ -17,3 +17,12 @@ to an `area` command you installed yourself. Scans are saved in
 
 What it does: scan a file, a folder or a website address at any level, watch the steps, read the findings with
 explain and fix steps, export a report, and open earlier reports. Event format: `schemas/progress-events.md`.
+
+## Saving reports and analysis packs
+
+Both buttons open a save dialog, so you choose where the file goes. The analysis pack is a zip or a folder made by
+`area pack`: the scan, developer and reviewer reports, REA evidence, the decompiled Java from JADX, the pseudo code
+from Ghidra, the native binaries (off by default) and the downloaded copy of a scanned website. `MANIFEST.md` lists
+every file with its SHA-256 and `FOR_LLM.md` tells an LLM how to use the pack. The scan and reports are masked; the
+code, pseudo code, binaries and site copy are not, so keep a pack private. The app keeps each scan's tool output
+next to the saved scan, so a pack can also be made from History.
