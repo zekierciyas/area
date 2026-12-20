@@ -33,9 +33,15 @@ class PackError(Exception):
     pass
 
 
+def _base(scan_path: str) -> str:
+    """The scan's path without `.json`. An agent result (`<scan>.agent.json`) shares the scan's tool output."""
+    base = os.path.splitext(os.path.abspath(scan_path))[0]
+    return base[:-len(".agent")] if base.endswith(".agent") else base
+
+
 def data_dir(scan_path: str) -> Optional[str]:
     """The folder a scan wrote its tool output to: `<scan>.deep`, `<scan>.rea` or `<scan>.data`."""
-    base = os.path.splitext(os.path.abspath(scan_path))[0]
+    base = _base(scan_path)
     for ext in (".data", ".deep", ".rea"):
         if os.path.isdir(base + ext):
             return base + ext
@@ -50,7 +56,7 @@ def _site_dir(scan_path: str, scan: Dict[str, Any], data: Optional[str]) -> Opti
         root = os.path.join(data, "site")
         if os.path.isdir(root):
             cands += [os.path.join(root, n) for n in sorted(os.listdir(root))]
-    base = os.path.splitext(os.path.abspath(scan_path))[0] + ".site"      # the desktop app keeps the copy here
+    base = _base(scan_path) + ".site"                                    # the desktop app keeps the copy here
     if os.path.isdir(base):
         cands += [os.path.join(base, n) for n in sorted(os.listdir(base))]
     name = (scan.get("provenance") or {}).get("artifact_name") or ""

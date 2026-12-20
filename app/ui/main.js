@@ -12,6 +12,10 @@ let findings = [];
 let selected = null;
 let installing = false;
 let lastError = "";
+let lastTarget = "";
+let agentBusy = false;
+let claude = { on: localStorage.getItem("area.claude") !== "0", available: false };
+let viewingAgent = false;
 
 /* ---------- views ---------- */
 function setView(name) {
@@ -195,6 +199,7 @@ function showResult(code, scan) {
       "REA ran" + (m.rea && m.rea.version ? " (version " + m.rea.version + ")" : "") + ".");
   renderList();
   loadPackOptions();
+  refreshAgent(scan);
 }
 
 /* ---------- saving ---------- */
@@ -239,6 +244,164 @@ function warnUnmasked() {
   $("packWarn").hidden = ![...document.querySelectorAll("#packParts input:checked")].some((i) => risky.includes(i.value));
 }
 
+/* ---------- Claude (optional) ---------- */
+const TASK_DONE = { triage: "Checked the findings", logic: "Logic review", report: "Summary", fix: "Fixes" };
+
+function claudeUsable() { return claude.on && claude.available; }
+
+async function loadClaudeStatus() {
+  try {
+    const st = await invoke("agent_status");
+    claude.available = !!st.available;
+    $("claudeStatus").textContent = st.available
+      ? "Claude Code found: " + st.path + (st.version ? " (" + st.version + ")" : "") + ". " + st.help
+      : "Claude Code was not found. " + st.help;
+  } catch (e) {
+    claude.available = false;
+    $("claudeStatus").textContent = String(e);
+  }
+  $("scanClaude").hidden = !claudeUsable();
+  agentButtons();
+}
+
+function agentOpts(task, includeCode, code) {
+  return {
+    task,
+    include_code: includeCode,
+    code: includeCode ? (code || null) : null,
+    source: task === "fix" ? ($("agentSource").value.trim() || null) : null,
+    ids: task === "fix" ? ($("agentIds").value.trim() || null) : null,
+    lang: $("agentLang").value,
+    model: $("claudeModel").value,
+    budget: parseFloat($("claudeBudget").value) || 5,
+  };
+}
+
+function cardOpts() {
+  const task = $("agentTask").value;
+  return agentOpts(task, $("agentCode").checked, $("agentCodeDir").value.trim());
+}
+
+function agentPrivacyText() {
+  const task = $("agentTask").value;
+  const code = $("agentCode").checked || task === "fix";
+  $("agentCodeRow").hidden = !$("agentCode").checked;
+  $("agentSourceRow").hidden = task !== "fix";
+  $("agentLangRow").hidden = task !== "report";
+  $("agentPrivacy").textContent = (code
+    ? "Sent to Anthropic through your Claude Code: the masked scan and reports, and the code it reads. Code is not masked and can hold real secrets."
+    : "Sent to Anthropic through your Claude Code: the masked scan and reports only.") +
+    " Limit $" + (parseFloat($("claudeBudget").value) || 5) + " per task. No shell, web or MCP tools." +
+    (task === "logic" && !$("agentCode").checked ? " The logic review needs the code: tick the box above." : "");
+}
+
+/* Run and Open need Claude Code on this Mac; Copy prompt and Save task folder work with any agent. */
+function agentButtons() {
+  const ok = claude.available;
+  $("agentRun").disabled = agentBusy || !ok;
+  $("agentOpen").disabled = agentBusy || !ok;
+  $("agentNoClaude").hidden = ok;
+}
+
+function setAgentBusy(on, text) {
+  agentBusy = on;
+  $("agentBusy").hidden = !on;
+  if (text) $("agentBusyText").textContent = text;
+  for (const id of ["agentCopy", "agentSave"]) $(id).disabled = on;
+  agentButtons();
+}
+
+function addAgentLog(text, cls) {
+  const log = $("agentLog");
+  log.hidden = false;
+  const li = document.createElement("li");
+  li.textContent = text;
+  if (cls) li.className = cls;
+  log.appendChild(li);
+  log.scrollTop = log.scrollHeight;
+}
+
+function onAgentEvent(line) {
+  let e;
+  try { e = JSON.parse(line); } catch (_) { addAgentLog(line, /^error/.test(line) ? "error" : ""); return; }
+  if (e.event === "agent-done") return;
+  addAgentLog(e.text || e.event, e.event === "warn" || e.event === "error" ? e.event : "");
+}
+
+async function refreshAgent(scan) {
+  $("agentCard").hidden = !scan;
+  agentButtons();
+  viewingAgent = !!(scan && scan.method && scan.method.agent);
+  let has = false;
+  try { has = await invoke("has_agent_result"); } catch (_) { has = false; }
+  const b = $("agentBanner");
+  b.hidden = !has;
+  if (has) {
+    const a = (scan.method && scan.method.agent) || {};
+    $("agentBannerText").textContent = viewingAgent
+      ? "Showing the scan with Claude's findings (" + (a.imported || 0) + " added, marked REA-…). Scores include them."
+      : "This scan has a Claude result.";
+    $("agentSwitch").textContent = viewingAgent ? "Show the plain scan" : "Show with Claude's findings";
+  }
+  if (lastTarget && !/^https?:\/\//i.test(lastTarget) && !$("agentCodeDir").value) $("agentCodeDir").value = lastTarget;
+  agentPrivacyText();
+}
+
+function clearAgent() {
+  if (agentBusy) return;
+  $("agentMsg").textContent = "";
+  $("agentText").hidden = true;
+  $("agentTextTools").hidden = true;
+  $("agentLog").replaceChildren();
+  $("agentLog").hidden = true;
+}
+
+async function showAgentText(path) {
+  if (!path) return;
+  try {
+    $("agentText").textContent = await invoke("read_agent_file", { path });
+    $("agentText").hidden = false;
+    $("agentTextTools").hidden = false;
+  } catch (e) { addAgentLog(String(e), "error"); }
+}
+
+async function runAgent(opts) {
+  $("agentMsg").textContent = "";
+  $("agentText").hidden = true;
+  $("agentTextTools").hidden = true;
+  $("agentLog").replaceChildren();
+  $("agentCard").hidden = false;
+  setAgentBusy(true, "Claude is working on: " + $("agentTask").querySelector("option[value=" + opts.task + "]").textContent);
+  try {
+    await invoke("start_agent", { opts, authorized: true });
+  } catch (e) {
+    setAgentBusy(false);
+    $("agentMsg").textContent = String(e);
+  }
+}
+
+async function onAgentDone(p) {
+  setAgentBusy(false);
+  const r = p.result;
+  if (p.code !== 0 || !r) {
+    $("agentMsg").textContent = "Claude did not finish: " + (p.error || "exit code " + p.code) ;
+    return;
+  }
+  const cost = r.cost_usd != null ? "  ·  $" + Number(r.cost_usd).toFixed(2) : "";
+  if (r.task === "fix") {
+    $("agentMsg").textContent = "Fixes are on branch " + r.branch + " in " + r.repo + ": " + r.changed.length +
+      " file(s) changed, nothing committed. Review the diff, build, then run area verify." + cost;
+    await showAgentText(r.summary_md || r.diff);
+    return;
+  }
+  const msg = TASK_DONE[r.task] + " done: " + r.imported + " finding(s) added, " + r.notes + " note(s)" +
+    (r.confirmed || r.refuted || r.context_verdicts ? ", verdicts " + r.confirmed + " confirmed / " + r.refuted + " refuted / " + r.context_verdicts + " context" : "") +
+    (r.rejected && r.rejected.length ? ", " + r.rejected.length + " rejected by the import check" : "") + cost + ".";
+  try { showResult(0, await invoke("open_scan_variant", { withAgent: true })); } catch (e) { addAgentLog(String(e), "error"); }
+  $("agentMsg").textContent = msg;
+  if (r.summary_md) await showAgentText(r.summary_md);
+}
+
 /* ---------- scan ---------- */
 async function start() {
   $("startError").textContent = "";
@@ -247,6 +410,8 @@ async function start() {
   $("log").replaceChildren();
   lastError = "";
   $("runTitle").textContent = "Scanning";
+  lastTarget = $("target").value.trim();
+  clearAgent();
   setView("running");
   try {
     await invoke("start_scan", {
@@ -285,7 +450,8 @@ async function loadHistory() {
     const meta = document.createElement("span");
     meta.className = "muted";
     meta.style.display = "block";
-    meta.textContent = it.level + " level  ·  " + it.findings + " finding(s)  ·  " + fmtTime(it.time);
+    meta.textContent = it.level + " level  ·  " + it.findings + " finding(s)" + (it.agent ? "  ·  Claude result" : "") +
+      "  ·  " + fmtTime(it.time);
     mid.append(name, meta);
     const score = document.createElement("span");
     score.textContent = it.overall == null ? "not scored" : it.overall + " / 100";
@@ -300,6 +466,9 @@ async function loadHistory() {
     });
     li.append(g, mid, score, del);
     const open = async () => {
+      clearAgent();
+      lastTarget = "";
+      $("agentCodeDir").value = "";
       try { showResult(0, await invoke("open_history", { id: it.id })); } catch (e) { alert(String(e)); }
     };
     li.addEventListener("click", open);
@@ -333,7 +502,16 @@ async function init() {
     busy = false;
     refresh();
     showResult(ev.payload.code, ev.payload.scan);
+    if (ev.payload.scan && ev.payload.code !== 2 && claudeUsable() && $("autoAgent").checked) {
+      const task = $("autoTask").value;
+      $("agentTask").value = task;
+      $("agentCode").checked = $("autoCode").checked;
+      agentPrivacyText();
+      runAgent(agentOpts(task, $("autoCode").checked, /^https?:\/\//i.test(lastTarget) ? "" : lastTarget));
+    }
   });
+  await listen("agent-event", (ev) => onAgentEvent(ev.payload));
+  await listen("agent-done", (ev) => onAgentDone(ev.payload));
   await listen("install-event", (ev) => addInstallLog(ev.payload));
   await listen("install-done", async (ev) => {
     installing = false;
@@ -424,6 +602,58 @@ async function init() {
       showSaved(out, dest);
     } catch (e) { out.textContent = "Pack failed: " + e; }
   });
+
+  $("claudeOn").checked = claude.on;
+  $("claudeModel").value = localStorage.getItem("area.claudeModel") || "opus";
+  $("claudeBudget").value = localStorage.getItem("area.claudeBudget") || "5";
+  $("claudeOn").addEventListener("change", () => {
+    claude.on = $("claudeOn").checked;
+    localStorage.setItem("area.claude", claude.on ? "1" : "0");
+    loadClaudeStatus();
+  });
+  $("claudeModel").addEventListener("change", () => localStorage.setItem("area.claudeModel", $("claudeModel").value));
+  $("claudeBudget").addEventListener("change", () => { localStorage.setItem("area.claudeBudget", $("claudeBudget").value); agentPrivacyText(); });
+  $("autoAgent").addEventListener("change", () => { $("autoAgentOpts").hidden = !$("autoAgent").checked; });
+  $("autoTask").addEventListener("change", () => { if ($("autoTask").value === "logic") $("autoCode").checked = true; });
+  $("agentTask").addEventListener("change", () => {
+    if ($("agentTask").value === "logic") $("agentCode").checked = true;
+    agentPrivacyText();
+  });
+  $("agentCode").addEventListener("change", agentPrivacyText);
+  $("pickAgentCode").addEventListener("click", () => pickInto(true, "agentCodeDir"));
+  $("pickAgentSource").addEventListener("click", () => pickInto(true, "agentSource"));
+  $("agentRun").addEventListener("click", () => runAgent(cardOpts()));
+  $("agentCancel").addEventListener("click", () => invoke("cancel_agent"));
+  $("agentOpen").addEventListener("click", async () => {
+    try {
+      const info = await invoke("agent_context", { opts: cardOpts() });
+      await invoke("open_in_claude", { launcher: info.launcher });
+      $("agentMsg").textContent = "Opened Claude Code in Terminal on " + info.dir + ". It asks before each tool use. " +
+        "When it has written agent-findings.json, run: area agent import <scan> --findings " + info.dir + "/agent-findings.json";
+    } catch (e) { $("agentMsg").textContent = String(e); }
+  });
+  $("agentCopy").addEventListener("click", async () => {
+    try {
+      const info = await invoke("agent_context", { opts: cardOpts() });
+      const text = await invoke("read_agent_file", { path: info.prompt });
+      await invoke("copy_text", { text });
+      $("agentMsg").textContent = "Prompt copied. Its data folder: " + info.dir;
+    } catch (e) { $("agentMsg").textContent = String(e); }
+  });
+  $("agentSave").addEventListener("click", async () => {
+    try {
+      const info = await invoke("agent_context", { opts: cardOpts() });
+      await invoke("reveal", { path: info.prompt });
+      $("agentMsg").textContent = "Task folder ready: " + info.dir + ". Give TASK.md and this folder to any agent; " +
+        "when it has written agent-findings.json, import it with: area agent import <scan.json> --findings " +
+        info.dir + "/agent-findings.json";
+    } catch (e) { $("agentMsg").textContent = String(e); }
+  });
+  $("agentTextCopy").addEventListener("click", () => invoke("copy_text", { text: $("agentText").textContent }));
+  $("agentSwitch").addEventListener("click", async () => {
+    try { showResult(0, await invoke("open_scan_variant", { withAgent: !viewingAgent })); } catch (e) { alert(String(e)); }
+  });
+  loadClaudeStatus();
 
   const bin = await checkEngine();
   setView(bin ? "scan" : "setup");

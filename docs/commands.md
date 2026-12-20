@@ -253,6 +253,29 @@ area skill install
 
 ## Advanced
 
+### area agent
+
+Optional: continue a scan with Claude (logic review, triage, summary, fixes).
+
+```
+area agent status|prompt|context|run|import <scan.json> [--task logic|triage|report|fix] [--include-code] [--code dir] [--source repo] [--authorized]
+```
+
+Not needed for a scan. Uses your own Claude Code (`claude`) and its sign-in; set AREA_CLAUDE to use another path.
+run: writes a task folder next to the scan (masked scan and reports; the code only with --include-code), runs `claude -p` with read tools (plus Write for the result file, Edit for fixes), no shell, no web, no MCP servers, safe mode and a spending cap (--max-budget-usd, default 5). The result goes through the import check into <scan>.agent.json; the scan file is never changed.
+Tasks: logic (business logic flows), triage (confirm or refute the scan's findings against the code), report (summary.md and reviewer notes, --lang en|tr), fix (edits a git repository on a new branch, commits nothing, writes fix.diff and fix-summary.md).
+context and prompt: the same folder and prompt for running Claude Code yourself (start-claude.command) or for any other agent; import merges its agent-findings.json.
+
+Examples:
+
+```bash
+area agent status
+area agent run scan.json --task triage --authorized
+area agent run scan.json --task logic --include-code --code ./web --authorized
+area agent run scan.json --task fix --source ~/src/app --authorized
+area agent context scan.json --task report --lang tr
+```
+
 ### area tools
 
 Rarely used commands: area tools <command>.

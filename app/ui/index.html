@@ -44,6 +44,18 @@
         <input id="mapping" type="text" placeholder="R8 or ProGuard mapping of this build (optional)" spellcheck="false">
       </details>
 
+      <div id="scanClaude" class="claude-opt" hidden>
+        <label class="check"><input id="autoAgent" type="checkbox">
+          <span>Continue with Claude after the scan</span></label>
+        <div class="row2" id="autoAgentOpts" hidden>
+          <select id="autoTask" aria-label="Claude task">
+            <option value="triage">Check the findings against the code</option>
+            <option value="logic">Business logic review</option>
+            <option value="report">Plain-language summary</option></select>
+          <label class="check small"><input id="autoCode" type="checkbox"><span>Share the code (not masked)</span></label>
+        </div>
+      </div>
+
       <label class="check"><input id="authorized" type="checkbox">
         <span>I own this target, or I have written permission to test it.</span></label>
       <button id="go" class="primary" disabled>Start scan</button>
@@ -75,6 +87,8 @@
         </div>
       </div>
       <div id="banner" role="status"></div>
+      <div id="agentBanner" class="agent-banner" hidden><span id="agentBannerText"></span>
+        <button type="button" id="agentSwitch" class="ghost"></button></div>
       <p class="note" id="analysis"></p>
 
       <div class="grid">
@@ -97,6 +111,49 @@
             <button type="button" class="ghost" id="explain">Explain</button>
             <button type="button" class="ghost" id="fixSteps">Fix steps</button>
             <pre class="out" id="dText" hidden></pre>
+          </div>
+          <div id="agentCard" class="card claude" hidden>
+            <h3>Continue with an agent</h3>
+            <p class="muted">Optional. Hand this scan to an agent as a task: run it here with your own Claude Code (read-only
+              tools; the fix task edits files on a new branch), open it in Claude Code, or take the prompt and the task folder
+              to any other agent. The scan itself is not changed; the agent's findings are kept apart and marked.</p>
+            <label for="agentTask">Task</label>
+            <select id="agentTask">
+              <option value="triage">Check the findings against the code</option>
+              <option value="logic">Business logic review (flows, roles, prices, OTP)</option>
+              <option value="report">Plain-language summary and reviewer notes</option>
+              <option value="fix">Fix the findings in my source code (new git branch)</option></select>
+            <label class="check small"><input id="agentCode" type="checkbox">
+              <span>Share the code with Claude: decompiled sources, the site copy or the folder below</span></label>
+            <div id="agentCodeRow" hidden>
+              <input id="agentCodeDir" type="text" placeholder="Code folder (optional, for a local app or JS folder)" spellcheck="false" aria-label="Code folder">
+              <div class="pick"><button type="button" id="pickAgentCode" class="ghost">Choose folder</button></div>
+            </div>
+            <div id="agentSourceRow" hidden>
+              <input id="agentSource" type="text" placeholder="Source repository (git, no uncommitted changes)" spellcheck="false" aria-label="Source repository">
+              <div class="pick"><button type="button" id="pickAgentSource" class="ghost">Choose folder</button></div>
+              <input id="agentIds" type="text" placeholder="Finding ids, comma-separated (default: critical, high, medium)" spellcheck="false" aria-label="Finding ids">
+            </div>
+            <div id="agentLangRow" class="row2" hidden>
+              <select id="agentLang" aria-label="Summary language"><option value="en">English</option><option value="tr">Türkçe</option></select>
+              <span></span>
+            </div>
+            <p class="note" id="agentPrivacy"></p>
+            <div class="pick">
+              <button type="button" id="agentRun" class="primary">Run with Claude</button>
+              <button type="button" id="agentOpen" class="ghost">Open in Claude Code</button>
+              <button type="button" id="agentCopy" class="ghost">Copy prompt</button>
+              <button type="button" id="agentSave" class="ghost">Save task folder</button>
+            </div>
+            <p id="agentNoClaude" class="note" hidden>Claude Code was not found on this Mac, so Run and Open are off. Copy
+              prompt and Save task folder work with any agent. Install Claude Code and sign in once to run it here.</p>
+            <div id="agentBusy" hidden><div class="pick"><span class="spin small" aria-hidden="true"></span>
+              <span id="agentBusyText">Claude is working...</span>
+              <button type="button" id="agentCancel" class="ghost">Cancel</button></div></div>
+            <ul id="agentLog" class="agent-log" aria-live="polite" hidden></ul>
+            <p id="agentMsg" class="muted" role="status"></p>
+            <pre class="out" id="agentText" hidden></pre>
+            <div class="pick" id="agentTextTools" hidden><button type="button" id="agentTextCopy" class="ghost">Copy text</button></div>
           </div>
           <div class="card">
             <h3>Report</h3>
@@ -152,6 +209,20 @@
         <div class="pick"><button type="button" id="useEngine" class="ghost">Use this command</button></div>
         <pre id="installLog" class="out" hidden></pre>
         <p id="installMsg" class="error" role="status"></p>
+      </div>
+      <div class="card claude">
+        <h3>Claude (optional)</h3>
+        <p class="muted">AREA works without it. When this is on, scans can be continued with your own Claude Code:
+          checking findings against the code, a business logic review, a plain-language summary or fixes on a new git
+          branch. Every result has a "Continue with an agent" card. It uses your Claude Code sign-in and plan; nothing
+          is sent until you start a task.</p>
+        <label class="check"><input id="claudeOn" type="checkbox"><span>Offer "Continue with Claude after the scan" on the scan screen</span></label>
+        <p id="claudeStatus" class="muted"></p>
+        <div class="row2">
+          <select id="claudeModel" aria-label="Model"><option value="opus">Opus (best results)</option>
+            <option value="sonnet">Sonnet (faster)</option></select>
+          <label class="inline">Limit per task, $ <input id="claudeBudget" type="number" min="0.5" max="100" step="0.5" value="5" aria-label="Spending limit per task in dollars"></label>
+        </div>
       </div>
       <div class="card">
         <h3>This machine</h3>

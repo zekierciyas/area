@@ -40,7 +40,7 @@ Use `area` if `area doctor` shows the command on the PATH. Otherwise run `python
 | `area ci <target> --fail-on high` | Pipeline gate, optional `--sarif`. Never asks questions. |
 | `area doctor`, `area setup`, `area skill install` | What works here, install REA for deep scans, link this skill. |
 
-The CLI has these commands: `scan`, `quick`, `ci`, `report`, `findings`, `explain`, `fix`, `verify`, `harden`, `diff`, `baseline`, `doctor`, `setup`, `skill`, `tools`, `detect`, `status`, `deep`, `playbook`, `import`, `pack`, `evidence` and `audit-masking`. The rarely used ones also work as `area tools <command>`.
+The CLI has these commands: `scan`, `quick`, `ci`, `report`, `findings`, `explain`, `fix`, `verify`, `harden`, `diff`, `baseline`, `doctor`, `setup`, `skill`, `tools`, `detect`, `status`, `deep`, `playbook`, `import`, `pack`, `agent`, `evidence` and `audit-masking`. The rarely used ones also work as `area tools <command>`.
 
 `scan` writes the scan JSON (default `out/<name>.area.json`) and prints a short summary. In a script it never asks questions: pass `--level` and `--authorized`. Pass `--authorized` only after the user confirmed ownership or permission in chat. `--yes` skips menus but never stands in for ownership.
 
@@ -120,6 +120,15 @@ data, writes `REA-LOGIC-xxx` findings with numbered `flow` steps, and merges the
 walk-through is in `docs/logic-review.md` and a worked example with expected output in
 `examples/logic-review/`. Offer it after a deep scan of an app, or after any website or JS scan, because the
 built-in checks cannot see business logic.
+
+## Continuing with Claude outside the chat: `area agent`
+
+Inside Claude Code you are the agent, so follow the sections above. `area agent` is for users of the desktop app or a
+terminal who want the same work done by their own Claude Code without a chat: `area agent run <scan.json> --task
+logic|triage|report|fix --authorized` runs `claude -p` with read tools only (Edit only for `fix`, on a new git
+branch), no shell, web or MCP servers, and a spending cap, then imports the result into `<scan>.agent.json`.
+`area agent context` writes the same task folder and prompt for any other agent. Code is shared only with
+`--include-code`: ask before passing it, because it sends unmasked code to Anthropic.
 
 ## The reviewer report and reviewer notes
 

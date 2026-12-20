@@ -559,3 +559,25 @@ scores match the command line byte for byte.
 
 Risks: sidecar size, notarization, only macOS arm64 verified end to end, Windows paths for REA and JADX
 untested.
+
+## Claude integration phases
+
+Optional and off by default: a scan never needs Claude, and the deterministic scan file is never changed. Claude
+works on a copy (`<scan>.agent.json`) through the user's own Claude Code sign-in (`claude -p`), with only the
+tools a task needs (no Bash, no web, no MCP servers, safe mode, a spending cap). Its output enters through the
+`area import` gate (evidence, ids, masking), so it is listed as agent findings (`source: rea`), never mixed into
+the built-in checks. Supersedes the earlier "explanation only, no tools" note for the model layer: findings are
+allowed, but only as imported, separately marked items in a separate file.
+
+Phases (resume from the first unchecked item):
+
+- [x] 0. Design and this checklist.
+- [x] 1. Engine: `area agent status|prompt|context|run`, prompt templates per task (logic, triage, report, fix),
+      context folder (masked scan and reports by default, code only with `--include-code`), `start-claude.command`.
+- [x] 2. Engine: `agent run` drives `claude -p` (stream-json to progress events, cancel, budget), validates and
+      imports into `<scan>.agent.json`; fix task works on a new git branch of a clean source repo and leaves a diff.
+- [x] 3. App: Settings switch "Use Claude" (off by default), status of the claude command; result screen card
+      "Continue with Claude": task, send-code consent, budget, Run / Open in Claude Code / Copy prompt.
+- [x] 4. App: live agent log, cancel, result: imported counts, open the agent result, fix diff and branch,
+      summary text for the report task.
+- [x] 5. Docs (commands, agents, app, progress events), tests with a fake claude, rebuild and install AREA.app.

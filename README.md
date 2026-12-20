@@ -4,8 +4,7 @@
 an attacker would, scores how hard it is to reverse engineer, tamper with or abuse, and tells you how
 to fix each weakness.
 
-It works on Android (APK, AAB, AAR), iOS (IPA, dylib), Electron, JavaScript bundles and .NET
-assemblies. It needs only Python 3.9 or newer.
+It works on Android (APK, AAB, AAR), iOS (IPA, dylib), Electron, JavaScript bundles, .NET assemblies and websites. Python 3.9+.
 
 > **Use it only on software you own or have written permission to test.** See [SECURITY.md](SECURITY.md).
 
@@ -36,9 +35,8 @@ the Claude Code skill linked. Nothing else on your machine is changed. Remove it
 area doctor
 ```
 
-It lists what works on your machine and gives the one-line fix for anything missing. You can use area
-without installing, too: run `python3 -m area` from the cloned folder with `PYTHONPATH=src`.
-More options: [docs/install.md](docs/install.md).
+It lists what works on your machine and gives the one-line fix for anything missing. Without installing:
+`PYTHONPATH=src python3 -m area` in the cloned folder. More options: [docs/install.md](docs/install.md).
 
 ## Scan a website
 
@@ -158,12 +156,14 @@ choices, runs the scan, and shows each step in the chat as it happens. Any agent
 commands can use the CLI directly: see [docs/agents.md](docs/agents.md).
 For logic flaws no pattern finds, `/area-logic-review` gives area's raw output to the agent and merges its flow
 findings back: [docs/logic-review.md](docs/logic-review.md), example in [examples/logic-review](examples/logic-review/README.md).
+Without a chat, `area agent run` and the app's optional Claude card hand a scan to your own Claude Code.
 
 ## Safety
 
 area reads targets and never runs them. Scans, reports and fixes make no network requests. Only
-`area scan https://...` (plain GET requests to the site you name), `area setup` (downloads tools) and
-`area scan --level deep --osv` (sends public library names to osv.dev) do. Details and responsible use: [SECURITY.md](SECURITY.md).
+`area scan https://...` (plain GET requests to the site you name), `area setup` (downloads tools),
+`area scan --level deep --osv` (sends public library names to osv.dev) and the optional `area agent run` (your Claude
+Code gets the masked scan, and code only with `--include-code`) do. Details: [SECURITY.md](SECURITY.md).
 
 ## Learn more
 

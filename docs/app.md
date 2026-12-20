@@ -18,6 +18,15 @@ to an `area` command you installed yourself. Scans are saved in
 What it does: scan a file, a folder or a website address at any level, watch the steps, read the findings with
 explain and fix steps, export a report, and open earlier reports. Event format: `schemas/progress-events.md`.
 
+## Claude (optional)
+
+Off by default. Turn it on under Setup → Claude; it needs Claude Code installed and signed in on this Mac. Then the
+scan screen offers "Continue with Claude after the scan" (check the findings, logic review or summary), and every
+result has a "Continue with Claude" card: choose the task, whether the code may be shared, a source repository for
+fixes, then Run (live log, Cancel), Open in Claude Code (a Terminal session that asks before each tool use) or Copy
+prompt. The card says what is sent before anything is. Claude's findings are kept in a separate result; the banner
+switches between the plain scan and the scan with Claude's findings. How it works: [agents.md](agents.md).
+
 ## Saving reports and analysis packs
 
 Both buttons open a save dialog, so you choose where the file goes. The analysis pack is a zip or a folder made by

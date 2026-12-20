@@ -10,6 +10,8 @@ be ignored, so new ones can be added without a version change.
 | `rea` | `text` | a line of REA/JADX progress while the background analysis runs (steps, timings, heartbeats) |
 | `warn` | `text` | something the user must know, for example `INCOMPLETE: 1 REA step(s) failed` |
 | `error` | `text` | the command stopped; the exit code says why |
+| `agent` | `text` | `area agent run`: one step of Claude Code (a tool it used, a line it wrote) |
+| `agent-done` | `task`, `imported`, `notes`, `cost_usd`, ... | `area agent run` finished; same fields as its `--json` output |
 | `summary` | `level`, `overall`, `grade`, `dependencies`, `findings`, `saved` | last event of a finished scan. `overall` and `dependencies` can be `null` (not scored) |
 
 **stdout** carries one line, `wrote <path>`, or the scan JSON itself when `-o` is missing and stdout is not a

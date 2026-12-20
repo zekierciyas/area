@@ -5,7 +5,7 @@ import argparse
 import json
 import os
 import sys
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from . import __version__
 from .detect import detect_kind
@@ -75,6 +75,24 @@ def _build_parser() -> argparse.ArgumentParser:
                                        "scan's header and transport findings")
     hd.add_argument("scan_json")
     hd.add_argument("-o", "--out-dir", default="hardening", help="folder to write (default: hardening)")
+
+    ag = sub.add_parser("agent", help="optional: continue a scan with Claude (logic review, triage, report, fix)")
+    ag.add_argument("action", choices=("status", "prompt", "context", "run", "import"))
+    ag.add_argument("scan_json", nargs="?")
+    ag.add_argument("--task", choices=("logic", "triage", "report", "fix"), default="logic")
+    ag.add_argument("--include-code", action="store_true",
+                    help="share the target's code (decompiled sources, site copy, --code): it is NOT masked")
+    ag.add_argument("--code", help="a folder or file with the target's code to share (needs --include-code)")
+    ag.add_argument("--source", help="fix task: the git repository to change (a new branch is made)")
+    ag.add_argument("--ids", help="fix task: comma-separated finding ids (default: open critical, high, medium)")
+    ag.add_argument("--lang", choices=("en", "tr"), default="en", help="report task language")
+    ag.add_argument("--model", default=None, help="Claude model alias or id (default: opus)")
+    ag.add_argument("--max-budget-usd", type=float, default=None, help="spending cap for one run (default 5)")
+    ag.add_argument("-o", "--out-dir", help="context: folder to write (default: next to the scan)")
+    ag.add_argument("--findings", help="import: an agent findings file to merge into <scan>.agent.json")
+    ag.add_argument("--authorized", action="store_true", help="run: you own the target or may test it")
+    ag.add_argument("--progress", choices=("rich", "lines", "json"), help="how progress is shown")
+    ag.add_argument("--json", action="store_true", help="print the result as JSON")
 
     vf = sub.add_parser("verify", help="check that fixed findings are gone in a new build")
     vf.add_argument("old_scan", help="scan JSON from before the fix")
@@ -451,6 +469,81 @@ def _audit(args: argparse.Namespace) -> int:
     return 0 if not leaks else 1
 
 
+def _agent(args: argparse.Namespace) -> int:
+    """`area agent`: optional Claude continuation of a scan. See agent.py."""
+    import json as _json
+
+    from . import agent, ui
+
+    def out(data: Any, text: str) -> None:
+        print(_json.dumps(data, indent=2) if args.json else text)
+
+    if args.action == "status":
+        st = agent.status()
+        out(st, ("claude: %s (%s)" % (st["path"], st["version"] or "version unknown")) if st["available"]
+            else "claude: not found. " + st["help"])
+        return 0 if st["available"] else 1
+    if not args.scan_json:
+        print("error: give the scan JSON", file=sys.stderr)
+        return 2
+    if args.code and not args.include_code:
+        print("error: --code shares code; add --include-code to agree to that", file=sys.stderr)
+        return 2
+    ids = [i.strip() for i in (args.ids or "").split(",") if i.strip()]
+    try:
+        if args.action == "import":
+            if not args.findings:
+                print("error: give --findings <agent-findings.json>", file=sys.stderr)
+                return 2
+            res = agent.import_result(args.scan_json, args.findings)
+            out(res, "imported %d finding(s), %d note(s) into %s" % (res["imported"], res["notes"], res["agent_scan"])
+                + "".join("\nrejected %s: %s" % tuple(r) for r in res["rejected"]))
+            return 0
+        if args.action in ("prompt", "context"):
+            _, work = agent.agent_paths(args.scan_json)
+            dest = args.out_dir or os.path.join(work, args.task)
+            info = agent.build_context(args.scan_json, args.task, dest, args.include_code, args.code, args.lang,
+                                       args.source, ids)
+            if args.action == "prompt":
+                with open(info["prompt"], encoding="utf-8") as f:
+                    sys.stdout.write(f.read())
+                return 0
+            out(info, "wrote %s\n  prompt   %s\n  open it  %s\n  then     area agent import %s --findings %s" % (
+                info["dir"], info["prompt"], info["launcher"], args.scan_json,
+                os.path.join(info["dir"], agent.OUTPUT)))
+            return 0
+        if not args.authorized:
+            print("error: confirm with --authorized that you own the target or may test it", file=sys.stderr)
+            return 2
+        t = ui.Term(mode=args.progress)
+
+        def emit(event: str = "info", text: str = "", **kw: Any) -> None:
+            if t.mode == "json":
+                t.event(event=event, text=text, **kw)
+            elif event == "agent":
+                t.write("  " + t.c(text, "gray"))
+            else:
+                t.info(text)
+        res = agent.run(args.scan_json, args.task, emit, args.include_code, args.code, args.lang, args.source, ids,
+                        args.model or agent.DEFAULT_MODEL,
+                        args.max_budget_usd if args.max_budget_usd is not None else agent.DEFAULT_BUDGET)
+        if t.mode == "json":
+            t.event(event="agent-done", **res)
+        if args.json:
+            print(_json.dumps(res, indent=2))
+        elif args.task == "fix":
+            print("branch %s: %d file(s) changed, diff %s" % (res["branch"], len(res["changed"]), res["diff"]))
+        else:
+            print("wrote %s (%d imported, %d note(s))" % (res["agent_scan"], res["imported"], res["notes"]))
+        return 0
+    except agent.AgentError as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 2
+
+
 def _pack(args: argparse.Namespace) -> int:
     from . import pack
 
@@ -584,6 +677,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _pack(args)
     if args.cmd in ("fix", "verify", "diff", "baseline"):
         return _lifecycle(args)
+    if args.cmd == "agent":
+        return _agent(args)
     if args.cmd == "harden":
         from .harden import write as _harden
 
