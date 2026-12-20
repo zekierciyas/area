@@ -416,7 +416,7 @@ def _cover(doc: Doc, scan: Dict[str, Any]) -> None:
 
 # ----------------------------------------------------------------- sections
 def _cap_text(subject: str, s: Dict[str, Any]) -> str:
-    how = "a confirmed %s finding" if s["cap_confident"] else "a %s finding below 80% confidence"
+    how = "a confirmed %s finding" if s["cap_confident"] else "a %s finding below 80%% confidence"
     return "%s is capped at %d because of %s." % (subject, s["cap_at"], how % s["cap"])
 
 

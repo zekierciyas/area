@@ -249,3 +249,12 @@ class SchemaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CapTextTests(unittest.TestCase):
+    def test_cap_text_for_a_finding_below_the_confidence_threshold(self):
+        from area.report.pdf import _cap_text
+
+        text = _cap_text("The RE resistance score", {"cap": "high", "cap_at": 89, "cap_confident": False})
+        self.assertEqual(text, "The RE resistance score is capped at 89 because of a high finding below 80% confidence.")
+        self.assertIn("a confirmed high finding", _cap_text("x", {"cap": "high", "cap_at": 89, "cap_confident": True}))
