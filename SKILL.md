@@ -33,13 +33,14 @@ Use `area` if `area doctor` shows the command on the PATH. Otherwise run `python
 | `area explain <RULE-ID or command>` | A rule or command in plain words: why it matters, how it is abused, how to fix it. |
 | `area fix <scan.json> [id]` | Findings by priority, or the fix for one. |
 | `area report <scan.json> -f pdf\|html\|md\|docx\|json\|sarif` | Build the report. `--audience developer\|executive\|reviewer`, `--print` for a light PDF cover. |
-| `area verify <old.json> <new build>` | After a rebuild, check that fixed findings are gone. |
+| `area verify <old.json> <new build>` | After a rebuild, check that fixed findings are gone. A website is rechecked live: `area verify old.json https://site --authorized`. |
+| `area harden <scan.json> -o hardening` | Website: write nginx, Apache and `_headers` configuration that closes the header and transport findings. |
 | `area diff <old> <new>` | Both scores, fixed, new and still-open findings. |
 | `area baseline create\|apply` | Accept known risks with a reason and an expiry. |
 | `area ci <target> --fail-on high` | Pipeline gate, optional `--sarif`. Never asks questions. |
 | `area doctor`, `area setup`, `area skill install` | What works here, install REA for deep scans, link this skill. |
 
-The CLI has these commands: `scan`, `quick`, `ci`, `report`, `findings`, `explain`, `fix`, `verify`, `diff`, `baseline`, `doctor`, `setup`, `skill`, `tools`, `detect`, `status`, `deep`, `playbook`, `import`, `pack`, `evidence` and `audit-masking`. The rarely used ones also work as `area tools <command>`.
+The CLI has these commands: `scan`, `quick`, `ci`, `report`, `findings`, `explain`, `fix`, `verify`, `harden`, `diff`, `baseline`, `doctor`, `setup`, `skill`, `tools`, `detect`, `status`, `deep`, `playbook`, `import`, `pack`, `evidence` and `audit-masking`. The rarely used ones also work as `area tools <command>`.
 
 `scan` writes the scan JSON (default `out/<name>.area.json`) and prints a short summary. In a script it never asks questions: pass `--level` and `--authorized`. Pass `--authorized` only after the user confirmed ownership or permission in chat. `--yes` skips menus but never stands in for ownership.
 
@@ -58,6 +59,7 @@ Always name both. **RE resistance** is the overall score. **Dependency risk** is
 ## Fix, verify, diff, baseline
 
 - `fix`: show the finding, impact, fix with code and how to verify. Show the user what applies to their stack. Do not edit their code unless they ask.
+- `harden`: for a website scan, writes server configuration (nginx, Apache, `_headers`) with a report-only CSP built from the script origins seen. Tell the user to deploy it, watch CSP reports, then enforce and run `verify` against the live URL.
 - `verify`: after the user rebuilds, rescan and check each old finding. Exit 0 means all checked findings are closed. Exit 1 means findings remain or a new high or critical one appeared. REA findings cannot be rechecked by `verify`, so repeat the deep scan.
 - `diff`: score changes for both scores, fixed, new, changed and still-open findings, with caveats (coverage or scoring differences, identical target). Each side can be a scan JSON or a target.
 - `baseline`: accept a known risk. A reason is required. Ask the user for it, never invent one. Suggest an expiry date. Accepted findings stay in the report under "Accepted risks" and leave the scores. Expired entries count again. Accepting a risk never counts as fixing it. `--baseline <file>` also works on `scan` and `report`.

@@ -17,7 +17,8 @@ area scan <target> [--level quick|standard|deep] [-o scan.json] [--osv] [--autho
 ```
 
 Detects the target type (APK, AAB, AAR, IPA, dylib, Electron, JS, .NET) and runs the checks.
-A target that starts with http:// or https:// is a website: area downloads the page, its same-origin scripts and their source maps with plain GET requests (no crawling, no guessing paths), then runs the JavaScript checks and header checks on that copy.
+A target that starts with http:// or https:// is a website: area downloads the page, its same-origin scripts and their source maps with plain GET requests (no crawling, no guessing paths), records one TLS handshake (version, certificate validity and expiry) and whether the http:// address redirects to https, then runs the JavaScript checks and the website checks on that copy.
+The website checks (AREA-WEB-001 to 015) report what a browser enforces: an enforced, report-only or <meta> Content-Security-Policy and its gaps, HSTS and its max-age, framing, nosniff, cookie flags (session cookies recognized by name), CORS, mixed content, forms that post over http and client libraries with published advisories. Readable front-end code is info for a website, not a weakness. To close the findings, use area harden, then area verify against the live address.
 Without --level, a terminal asks which level you want. In scripts the default is standard.
 Writes the result as JSON (to -o, or to stdout) and prints a short summary on screen.
 You must own the target or have written permission. A terminal asks you to confirm; scripts pass --authorized.
@@ -142,12 +143,30 @@ After a rebuild, check that fixed findings are gone.
 area verify <old-scan.json> <new-target> [--ids A,B] [--authorized]
 ```
 
-Rescans the new build and checks each old finding. Exit 0: all checked findings are closed. Exit 1: something remains or a new high finding appeared.
+Rescans the new build (a website address is fetched again) and checks each old finding. Exit 0: all checked findings are closed. Exit 1: something remains or a new high finding appeared.
 
 Examples:
 
 ```bash
 area verify scan.json app-v2.apk --authorized
+area verify site.json https://example.com --authorized
+```
+
+### area harden
+
+Website scans: server configuration that closes header and transport findings.
+
+```
+area harden <scan.json> [-o hardening]
+```
+
+Writes nginx.conf, apache.htaccess, _headers (Netlify, Cloudflare Pages) and a README that maps each line to the finding it closes and lists what needs an application change (cookie flags, library upgrades, certificates).
+The Content-Security-Policy is built from the script origins the scan saw and starts as Report-Only. Enforce it once the browser reports are clean, then run area verify against the live address.
+
+Examples:
+
+```bash
+area harden site.json -o hardening
 ```
 
 ### area diff

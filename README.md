@@ -100,7 +100,8 @@ Every command has `--help`, and `area explain <command>` shows its modes and exa
 | Command | What it does |
 |---|---|
 | `area fix <scan.json> [id]` | Lists findings by priority, or shows the fix for one. |
-| `area verify <old.json> <new build>` | Checks that fixed findings are gone in a new build. |
+| `area verify <old.json> <new build>` | Checks that fixed findings are gone in a new build, or on the live site for a website scan. |
+| `area harden <scan.json>` | Website scans: writes nginx, Apache and `_headers` configuration that closes header and transport findings. |
 | `area diff <old> <new>` | Compares two scans or builds. |
 | `area baseline create\|apply` | Accepts known risks, with a reason and an expiry date. |
 

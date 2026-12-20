@@ -2,7 +2,8 @@
 
 `area scan https://example.com` gets the page the URL points to, the same-origin scripts it declares and the
 source maps those scripts point to, and writes them into a folder. The folder holds a small `area-web.json`
-(headers, script list) that marks it as a website snapshot. Nothing else is touched.
+(headers, script list) that marks it as a website snapshot. It also records what one TLS handshake shows
+(version, certificate dates) and whether the http:// address redirects to https. Nothing else is touched.
 
 What it does not do: it does not crawl links, guess paths, submit forms, run JavaScript or send anything but
 plain GET requests. Third-party scripts are listed but not downloaded.
@@ -15,6 +16,8 @@ import os
 import re
 import shutil
 import socket
+import ssl
+import time
 import urllib.error
 import urllib.request
 from html.parser import HTMLParser
@@ -35,6 +38,10 @@ class WebFetchError(Exception):
     pass
 
 
+class CertificateError(WebFetchError):
+    """The server's TLS certificate did not verify."""
+
+
 def is_url(target: str) -> bool:
     return bool(re.match(r"^https?://", target, re.I))
 
@@ -45,15 +52,27 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 _OPENER = urllib.request.build_opener(_NoRedirect)
+# Used only after a certificate failed to verify, so the rest of the page can still be read and the
+# failure reported as a finding instead of ending the scan.
+_UNVERIFIED = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(
+    context=ssl._create_unverified_context()))     # noqa: S323
 
 
-def _get(url: str, limit: int) -> Tuple[int, Dict[str, Any], bytes, str]:
+def _cert_error(e: BaseException) -> Optional[str]:
+    reason = getattr(e, "reason", e)
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return str(getattr(reason, "verify_message", "") or reason)
+    return None
+
+
+def _get(url: str, limit: int, unverified: bool = False) -> Tuple[int, Dict[str, Any], bytes, str]:
     """One GET with a size cap. Follows up to MAX_REDIRECTS redirects to http or https only.
     Returns status, headers (lower-case names, Set-Cookie as a list), body and the final URL."""
+    opener = _UNVERIFIED if unverified else _OPENER
     for _ in range(MAX_REDIRECTS + 1):
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
         try:
-            r = _OPENER.open(req, timeout=TIMEOUT)
+            r = opener.open(req, timeout=TIMEOUT)
         except urllib.error.HTTPError as e:
             if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
                 url = urljoin(url, e.headers["Location"])
@@ -62,6 +81,8 @@ def _get(url: str, limit: int) -> Tuple[int, Dict[str, Any], bytes, str]:
                 continue
             r = e
         except (urllib.error.URLError, socket.timeout, OSError, ValueError) as e:
+            if _cert_error(e):
+                raise CertificateError(_cert_error(e) or "certificate verify failed")
             raise WebFetchError("cannot reach %s: %s" % (url[:100], getattr(e, "reason", e)))
         body = r.read(limit + 1)
         if len(body) > limit:
@@ -80,6 +101,8 @@ class _Page(HTMLParser):
         self.scripts: List[Dict[str, Any]] = []
         self.inline: List[str] = []
         self.assets: List[str] = []         # other subresources, only to spot http:// on an https page
+        self.meta_csp: List[str] = []       # <meta http-equiv="Content-Security-Policy"> policies
+        self.forms: List[Dict[str, Any]] = []
         self._inline: Optional[List[str]] = None
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
@@ -99,6 +122,13 @@ class _Page(HTMLParser):
                 self.assets.append(a["href"])
         elif tag in ("img", "iframe", "audio", "video", "source") and a.get("src"):
             self.assets.append(a["src"])
+        elif tag == "meta" and a.get("http-equiv", "").lower() == "content-security-policy" and a.get("content"):
+            self.meta_csp.append(a["content"])
+        elif tag == "form":
+            self.forms.append({"action": a.get("action", ""), "method": (a.get("method") or "get").lower(),
+                               "password": False})
+        elif tag == "input" and a.get("type", "").lower() == "password" and self.forms:
+            self.forms[-1]["password"] = True
 
     def handle_data(self, data: str) -> None:
         if self._inline is not None:
@@ -153,7 +183,14 @@ def fetch_site(url: str, out_dir: str, log: Log = print) -> str:
         return rel
 
     log("GET %s" % url)
-    status, headers, body, final = _get(url, MAX_FILE)
+    cert_error: Optional[str] = None
+    try:
+        status, headers, body, final = _get(url, MAX_FILE)
+    except CertificateError as e:
+        cert_error = str(e)
+        log("certificate did not verify (%s); reading the page anyway to report it" % cert_error)
+        status, headers, body, final = _get(url, MAX_FILE, unverified=True)
+    insecure = cert_error is not None
     ctype = str(headers.get("content-type", ""))
     if status >= 400:
         raise WebFetchError("the server answered %d for %s" % (status, url[:100]))
@@ -183,7 +220,7 @@ def fetch_site(url: str, out_dir: str, log: Log = print) -> str:
             skipped.append(surl)
             continue
         try:
-            st, _, data, _ = _get(surl, MAX_FILE)
+            st, _, data, _ = _get(surl, MAX_FILE, insecure)
         except WebFetchError as e:
             errors.append(str(e))
             continue
@@ -201,7 +238,7 @@ def fetch_site(url: str, out_dir: str, log: Log = print) -> str:
                     skipped.append(murl)
                     continue
                 try:
-                    st2, _, mdata, _ = _get(murl, MAX_FILE)
+                    st2, _, mdata, _ = _get(murl, MAX_FILE, insecure)
                     if st2 < 400:
                         scripts.append({"url": murl, "same_origin": True, "integrity": False,
                                         "file": save("site/" + _safe_name(murl), mdata), "source_map": True})
@@ -211,12 +248,59 @@ def fetch_site(url: str, out_dir: str, log: Log = print) -> str:
 
     http_assets = [urljoin(final, a) for a in page.assets if urljoin(final, a).lower().startswith("http://")]
     http_assets += [s["url"] for s in scripts if s["url"].lower().startswith("http://")]
+    fp = urlparse(final)
+    tls = tls_info(fp.hostname or "", fp.port or 443, cert_error) if fp.scheme == "https" else None
     marker = {"url": url, "final_url": final, "status": status, "headers": headers, "scripts": scripts,
-              "http_subresources": sorted(set(http_assets)), "skipped": skipped, "errors": errors}
+              "http_subresources": sorted(set(http_assets)), "skipped": skipped, "errors": errors,
+              "meta_csp": page.meta_csp, "forms": [dict(f, action=urljoin(final, f["action"])) for f in page.forms],
+              "tls": tls, "http_redirect": http_redirect(final) if fp.scheme == "https" else None}
     with open(os.path.join(root, MARKER), "w", encoding="utf-8") as f:
         json.dump(marker, f, indent=2, sort_keys=True)
     log("saved %d file(s), %d KB, to %s" % (files, total >> 10, out_dir))
     return out_dir
+
+
+def tls_info(host: str, port: int, cert_error: Optional[str] = None) -> Dict[str, Any]:
+    """What one ordinary TLS handshake shows: the negotiated version and the certificate's dates.
+    A certificate that did not verify is recorded with the reason instead."""
+    info: Dict[str, Any] = {"host": host, "port": port, "verify_error": cert_error}
+    ctx = ssl.create_default_context() if cert_error is None else ssl._create_unverified_context()  # noqa: S323
+    try:
+        with socket.create_connection((host, port), timeout=TIMEOUT) as sock:
+            with ctx.wrap_socket(sock, server_hostname=host) as tls:
+                info["version"] = tls.version()
+                cert = tls.getpeercert() or {}
+    except (OSError, ssl.SSLError, ValueError) as e:
+        info["error"] = str(e)[:200]
+        return info
+    if cert.get("notAfter"):
+        try:
+            not_after = ssl.cert_time_to_seconds(cert["notAfter"])
+            info["not_after"] = cert["notAfter"]
+            info["days_left"] = int((not_after - time.time()) // 86400)
+        except ValueError:
+            pass
+    issuer = dict(x[0] for x in cert.get("issuer", ()) if x)
+    if issuer:
+        info["issuer"] = issuer.get("organizationName") or issuer.get("commonName", "")
+    return info
+
+
+def http_redirect(https_url: str) -> Optional[Dict[str, Any]]:
+    """Whether the http:// form of the address sends visitors to https. One ordinary GET, the same request
+    a browser makes when someone types the bare domain."""
+    p = urlparse(https_url)
+    plain = "http://%s%s" % (p.hostname or "", p.path or "/")
+    req = urllib.request.Request(plain, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+    try:
+        r = _OPENER.open(req, timeout=TIMEOUT)
+        return {"url": plain, "status": r.getcode(), "location": None, "to_https": False}
+    except urllib.error.HTTPError as e:
+        loc = e.headers.get("Location") or ""
+        return {"url": plain, "status": e.code, "location": loc[:300],
+                "to_https": urljoin(plain, loc).lower().startswith("https://") if loc else False}
+    except (urllib.error.URLError, socket.timeout, OSError, ValueError) as e:
+        return {"url": plain, "status": None, "error": str(getattr(e, "reason", e))[:200], "to_https": None}
 
 
 def read_marker(path: str) -> Optional[Dict[str, Any]]:

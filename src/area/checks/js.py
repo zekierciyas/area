@@ -197,7 +197,23 @@ def obfuscation_check(path: str) -> List[Finding]:
             "The shipped code is the original source, so the logic is directly readable.",
             fix, masvs="MASVS-RESILIENCE-3", effort="M", attacker="minutes", conf=0.85,
             limits=limits))
+    if _is_site(path):
+        for f in out:
+            if f.id == "AREA-JS-001":       # readable front-end code is normal on the web, not a hole
+                f.severity = Severity.INFO
+                f.impact = ("Every visitor's browser receives this code, so anyone can read it. That is normal "
+                            "for a website; it matters only if the code holds secrets or makes security "
+                            "decisions that the server does not repeat.")
+                f.fix.summary = ("Keep secrets, prices and authorization checks on the server. Obfuscation is "
+                                 "optional for a website and does not stop a determined reader.")
+                f.fix.code = ""
     return out
+
+
+def _is_site(path: str) -> bool:
+    from ..web import read_marker
+
+    return os.path.isdir(path) and read_marker(path) is not None
 
 
 # --------------------------------------------------------------------- secrets

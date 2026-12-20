@@ -162,13 +162,15 @@ FAMILY: Dict[str, Row] = {
     "AREA-ELEC": ("", "medium", ("the attacker can run or open the app",), ""),
     "AREA-DOTNET": ("", "high", ("the attacker has the package",), ""),
     "AREA-JS": ("", "high", ("the attacker has the bundle",), ""),
+    "AREA-WEB": ("", "medium", ("a victim visits the site, or the attacker is on the network path",),
+                 "Open the page in a browser with developer tools and read the response headers."),
     "REA-PKG": ("", "medium", ("the attacker has the package",), ""),
     "REA-SIG": ("CWE-347", "medium", ("the attacker can repackage and re-sign the app",), ""),
     "REA-VULN": ("CWE-1395", "medium", ("the vulnerable code is reachable from app input",), ""),
 }
 
 # Rules whose evidence is a decision made from metadata, not a code pattern.
-METADATA = ("REA-SIG-", "REA-PKG-", "REA-VULN-", "REA-DEP-", "REA-SDK-", "AREA-ELEC-",
+METADATA = ("REA-SIG-", "REA-PKG-", "REA-VULN-", "REA-DEP-", "REA-SDK-", "AREA-ELEC-", "AREA-WEB-",
             "AREA-DOTNET-", "IOS-")
 
 # Fix examples: id -> (language, before, after). Short, and only where the change is a few lines.

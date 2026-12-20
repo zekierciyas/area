@@ -1,0 +1,6 @@
+{
+  "name": "area-logic-review-demo-shop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Demo shop front end with logic flaws on purpose, for the area-logic-review example."
+}

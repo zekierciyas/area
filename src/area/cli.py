@@ -12,6 +12,7 @@ from .detect import detect_kind
 from .models import UnreadableTarget
 from .rea_bridge import INSTALL, analysis_mode, prerequisites, rea_command
 from .scan import AuthorizationError, run_scan
+from .web import WebFetchError
 
 
 class _Root(argparse.ArgumentParser):
@@ -70,9 +71,14 @@ def _build_parser() -> argparse.ArgumentParser:
     fx.add_argument("scan_json")
     fx.add_argument("finding_id", nargs="?")
 
+    hd = sub.add_parser("harden", help="website: server configuration (nginx, Apache, _headers) that closes the "
+                                       "scan's header and transport findings")
+    hd.add_argument("scan_json")
+    hd.add_argument("-o", "--out-dir", default="hardening", help="folder to write (default: hardening)")
+
     vf = sub.add_parser("verify", help="check that fixed findings are gone in a new build")
     vf.add_argument("old_scan", help="scan JSON from before the fix")
-    vf.add_argument("new", help="new target to scan, or a new scan JSON")
+    vf.add_argument("new", help="new target to scan (a path or an https:// address), or a new scan JSON")
     vf.add_argument("--ids", help="comma-separated finding ids to verify (default: all)")
     vf.add_argument("-o", "--output", help="write the new scan JSON here")
     vf.add_argument("--authorized", action="store_true",
@@ -332,6 +338,15 @@ def _scan_or_load(arg: str, authorized: bool) -> dict:
         if not isinstance(data, dict) or "findings" not in data or "score" not in data:
             raise ValueError("%s is not an area scan result" % arg)
         return data
+    from .web import fetch_site, is_url
+
+    if is_url(arg):
+        if not authorized:
+            raise AuthorizationError("Ownership or written test permission for the target is required. "
+                                     "Confirm it, then pass --authorized.")
+        import tempfile
+
+        arg = fetch_site(arg, os.path.join(tempfile.mkdtemp(prefix="area-web-"), "site"), lambda s: None)
     return run_scan(arg, authorized=authorized).to_dict()
 
 
@@ -384,6 +399,9 @@ def _lifecycle(args: argparse.Namespace) -> int:
         return 2
     except UnreadableTarget as e:
         print("error: cannot read target: " + str(e), file=sys.stderr)
+        return 2
+    except WebFetchError as e:
+        print("error: cannot fetch the site: %s" % e, file=sys.stderr)
         return 2
     except (OSError, ValueError, KeyError, TypeError) as e:
         print("error: %s" % e, file=sys.stderr)
@@ -566,6 +584,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _pack(args)
     if args.cmd in ("fix", "verify", "diff", "baseline"):
         return _lifecycle(args)
+    if args.cmd == "harden":
+        from .harden import write as _harden
+
+        try:
+            for p in _harden(_read_json(args.scan_json), args.out_dir):
+                print("wrote %s" % p)
+        except (OSError, ValueError) as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 2
+        return 0
     if args.cmd == "ci":
         from .ci import execute as _ci
 
