@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Desktop app skeleton in `app/` (Tauri, macOS): scan, live progress, findings with explain and fix steps, report
+  export. The engine stays the command line; `--progress json` events are documented in schemas/progress-events.md.
+- The code analysis step has a time budget (`AREA_CODE_BUDGET`, 900 s). Rules that did not run are listed and the
+  step counts as failed, so the scan exits with code 3 instead of looking complete.
+
 - Fix: a deep rescan into the same folder no longer analyzes the JADX output of an earlier build.
 - Fix: `detect`, `status` and `playbook` fail on a missing target; `diff` and `verify` say when a scan file is
   missing; a missing `--mapping` file stops the scan before REA starts; `area <command> --help` shows that

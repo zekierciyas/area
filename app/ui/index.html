@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AREA</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header><h1>AREA</h1><span class="tag">Anti-Reverse-Engineering Auditor</span></header>
+  <main>
+    <section id="start">
+      <div id="drop" tabindex="0">
+        <p class="big">Drop an app here</p>
+        <p class="muted">APK, AAB, AAR, IPA, dylib, Electron app, JS bundle, .NET assembly</p>
+        <input id="target" type="text" placeholder="or type the path" aria-label="Target path" spellcheck="false">
+        <div class="pick"><button type="button" id="pickFile" class="ghost">Choose file</button>
+          <button type="button" id="pickFolder" class="ghost">Choose folder</button></div>
+      </div>
+      <div class="row">
+        <label for="level">Level</label>
+        <select id="level">
+          <option value="quick">Quick: static only, seconds</option>
+          <option value="standard" selected>Standard: built-in checks and REA, seconds</option>
+          <option value="deep">Deep: adds decompiled code checks, minutes</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="mapping">mapping.txt</label>
+        <input id="mapping" type="text" placeholder="optional: R8 or ProGuard mapping of this build" spellcheck="false">
+      </div>
+      <label class="check"><input id="authorized" type="checkbox">
+        I own this target, or I have written permission to test it.</label>
+      <button id="go" disabled>Scan</button>
+      <p id="engine" class="muted"></p>
+      <details><summary>Check this machine</summary>
+        <button type="button" id="doctor" class="ghost">Run doctor</button>
+        <pre id="doctorOut" class="out"></pre></details>
+      <p id="startError" class="error" role="alert"></p>
+    </section>
+
+    <section id="running" hidden>
+      <h2 id="runTitle">Scanning</h2>
+      <p class="muted" id="runNote">Nothing is run from the target. Deep scans can take minutes.</p>
+      <ul id="log" aria-live="polite"></ul>
+      <button id="cancel" class="ghost">Cancel scan</button>
+    </section>
+
+    <section id="result" hidden>
+      <div id="banner" role="status"></div>
+      <div class="scores">
+        <div class="score"><span class="label">RE resistance</span><span id="reScore" class="value"></span></div>
+        <div class="score"><span class="label">Dependency risk</span><span id="depScore" class="value"></span></div>
+      </div>
+      <p id="counts"></p>
+      <div class="tools">
+        <label for="sevFilter" class="sr">Severity</label>
+        <select id="sevFilter"><option value="">All severities</option><option>critical</option><option>high</option>
+          <option>medium</option><option>low</option><option value="info">info</option></select>
+        <label for="search" class="sr">Search</label>
+        <input id="search" type="text" placeholder="Search id or title" spellcheck="false">
+      </div>
+      <ul id="top"></ul>
+      <p class="muted" id="analysis"></p>
+      <div id="detail" hidden>
+        <h3 id="dTitle"></h3>
+        <p class="muted" id="dWhere"></p>
+        <pre class="out" id="dEvidence"></pre>
+        <p id="dImpact"></p>
+        <p id="dFix"></p>
+        <button type="button" class="ghost" id="explain">Explain</button>
+        <button type="button" class="ghost" id="fixSteps">Fix steps</button>
+        <pre class="out" id="dText" hidden></pre>
+      </div>
+      <h3>Report</h3>
+      <div class="row2">
+        <select id="fmt" aria-label="Format"><option value="pdf">PDF</option><option value="html">HTML</option>
+          <option value="md">Markdown</option><option value="docx">DOCX</option><option value="json">JSON</option>
+          <option value="sarif">SARIF</option></select>
+        <select id="aud" aria-label="Audience"><option value="developer">Developer</option>
+          <option value="executive">Executive</option><option value="reviewer">Reviewer</option></select>
+        <button type="button" id="export">Export to Downloads</button>
+      </div>
+      <p id="exported" class="muted"></p>
+      <button id="again">Scan another</button>
+    </section>
+  </main>
+  <script src="main.js"></script>
+</body>
+</html>

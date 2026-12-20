@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from collections import Counter
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 MAX_FILES = 20000
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -206,7 +207,7 @@ def _inventory(sources: List[Tuple[str, str]]) -> List[Dict[str, Any]]:
 
 
 def analyze_sources(root: str, inventory: bool = True, library: bool = False, exported=None,
-                    components=None) -> Dict[str, Any]:
+                    components=None, budget: Optional[float] = None) -> Dict[str, Any]:
     """Run every check on a JADX output directory and return a REA findings payload.
 
     `inventory` adds the embedded-package list. Leave it off for a library (AAR): its dependencies
@@ -218,9 +219,12 @@ def analyze_sources(root: str, inventory: bool = True, library: bool = False, ex
     from .code.rules import analyze, name_readability
 
     index = Index.load(root)
+    skipped: List[str] = []
+    deadline = time.monotonic() + budget if budget else None
     findings = _scan_rules(sources) + analyze(index, library=library, exported=exported,
-                                                  components=components)
+                                              components=components, deadline=deadline,
+                                              skipped=skipped)
     findings += _inventory(sources) if inventory else []
     verdicts = _pinning_verdict(sources) + _root_verdict(sources) + _tamper_verdict(sources)
     return {"findings": findings, "verdicts": verdicts, "files_scanned": len(sources),
-            "names": name_readability(index)}
+            "names": name_readability(index), "skipped_rules": skipped}

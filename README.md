@@ -174,3 +174,16 @@ osv.dev) do. Details and responsible use: [SECURITY.md](SECURITY.md).
 - App Store IPAs are encrypted, so scan an unencrypted build for full coverage.
 - Native Windows PE files, AAB manifests (protobuf), 32-bit Mach-O, authentication and privacy controls
   are not covered.
+
+
+## Desktop app (macOS, early)
+
+`app/` holds a Tauri app that runs the same engine: drop an app, pick a level, watch the steps, read the findings
+and export a report. It needs the `area` command (`python3 install.py`) and Rust for building.
+
+```bash
+cd app && npm install && npm run dev      # development window
+cd app && npx tauri build --bundles app   # AREA.app in src-tauri/target/release/bundle/macos
+```
+
+The app has no analysis logic and sends nothing over the network.

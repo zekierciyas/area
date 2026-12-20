@@ -219,6 +219,14 @@ BUDGET = {"native-code": 1200, "audit": 300, "signature": 120, "package": 300, "
           "decompile": 1200, "dependencies": 60}
 
 
+def code_budget() -> float:
+    """Seconds the rule engine may run on decompiled code. `AREA_CODE_BUDGET` overrides it."""
+    try:
+        return float(os.environ.get("AREA_CODE_BUDGET", "") or 900)
+    except ValueError:
+        return 900.0
+
+
 def plan(kind: TargetKind, pom: bool = False, level: str = "deep",
          feats: Optional[set] = None) -> List[str]:
     """The REA steps for a target. `feats` (see native.features) decides which optional steps apply."""
@@ -577,7 +585,8 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
             try:
                 res = analyze_sources(jdir, inventory=kind != TargetKind.ANDROID_AAR,
                                   library=kind == TargetKind.ANDROID_AAR,
-                                  exported=policy["exported"], components=policy["components"])
+                                  exported=policy["exported"], components=policy["components"],
+                                  budget=code_budget())
             except ValueError as e:
                 done(name, st, False, "jadx exit %d, %s" % (code, e))
                 continue
@@ -587,6 +596,13 @@ def _run_steps(target: str, out_dir: str, out: Out, osv: bool, kind: TargetKind,
             note = "%d sources checked, %d finding(s), %d verdict(s)" % (
                 res["files_scanned"], len([x for x in res["findings"] if x["severity"] != "info"]),
                 len(res["verdicts"]))
+            if res.get("skipped_rules"):
+                # a partial code analysis must not look complete: the step fails and the exit code is 3
+                done(name, st, False, note + "; the code analysis ran out of its %ds budget and %d rule(s) "
+                     "did not run (%s)" % (code_budget(), len(res["skipped_rules"]),
+                                           ", ".join(res["skipped_rules"][:6])
+                                           + ("..." if len(res["skipped_rules"]) > 6 else "")))
+                continue
             if code == TIMED_OUT:
                 note += (" (jadx ran out of its %ds budget and was cancelled; the code it had written "
                          "was analyzed, the rest is not covered)" % BUDGET["decompile"])

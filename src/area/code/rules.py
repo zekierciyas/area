@@ -15,10 +15,12 @@ ALL_RULES: List[Rule] = CRYPTO + APP + LOGIC + CHECKS + FLOW
 
 
 def analyze(index: Index, library: bool = False, exported: Optional[Set[str]] = None,
-            components: Optional[Set[str]] = None) -> List[Dict[str, Any]]:
+            components: Optional[Set[str]] = None, deadline: Optional[float] = None,
+            skipped: Optional[List[str]] = None) -> List[Dict[str, Any]]:
     """Findings (REA findings format) from every rule on an index. A flow that proves what a one-method
     rule only suspects replaces that rule's hit at the same line."""
-    ctx = Ctx(library=library, exported=exported, components=components)
+    ctx = Ctx(library=library, exported=exported, components=components, deadline=deadline,
+              skipped=skipped)
     return run_rules(index, ALL_RULES, ctx, suppress=covered(index, ctx))
 
 

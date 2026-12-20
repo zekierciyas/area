@@ -141,7 +141,12 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
     if getattr(args, "progress", None):
         t = ui.Term(mode=args.progress)
     interactive = t.interactive() and not args.yes
-    err = lambda msg: print("error: " + msg, file=sys.stderr)  # noqa: E731
+
+    def err(msg: str) -> None:
+        if t.mode == "json":
+            t.event(event="error", text=msg)
+        else:
+            print("error: " + msg, file=sys.stderr)
 
     if not os.path.exists(args.target):
         err("target not found: %s" % args.target)
@@ -233,8 +238,9 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
     if bg is not None:
         from .rea_import import import_rea
 
-        t.write()
-        bg.drain(t.write)
+        if t.mode != "json":
+            t.write()
+        bg.drain(lambda line: t.event(event="rea", text=line.strip()) if t.mode == "json" else t.write(line))
         if bg.error:
             err("REA did not finish (%s). A %s scan needs REA, so there is no result. Fix the cause, or "
                 "use --level quick for a static-only scan." % (bg.error, level))

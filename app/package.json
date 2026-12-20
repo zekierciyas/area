@@ -1,0 +1,13 @@
+{
+  "name": "area-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Desktop app for area, the anti-reverse-engineering auditor",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

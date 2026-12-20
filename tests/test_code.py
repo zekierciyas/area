@@ -274,3 +274,22 @@ class RuleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CodeBudgetTests(unittest.TestCase):
+    def test_rules_stop_at_the_deadline_and_are_listed(self):
+        import time as _t
+        from area.code.engine import Ctx, run_rules
+        from area.code.rules import ALL_RULES
+
+        skipped = []
+        ctx = Ctx(deadline=_t.monotonic() - 1, skipped=skipped)
+        self.assertEqual(run_rules(None, ALL_RULES, ctx), [])
+        self.assertEqual(skipped, [r.id for r in ALL_RULES])
+
+    def test_no_deadline_skips_nothing(self):
+        from area.code.engine import Ctx, run_rules
+
+        skipped = []
+        self.assertEqual(run_rules(None, [], Ctx(skipped=skipped)), [])
+        self.assertEqual(skipped, [])

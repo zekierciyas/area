@@ -514,3 +514,44 @@ carry the most value and the most risk.
 
 Not in scope: dynamic analysis on a device, exploit code, network attacks on a server, bypassing
 protections of software the user does not own.
+
+
+### Phase 24: desktop app with Tauri (started, macOS first)
+
+**Status:** engine contract written (`schemas/progress-events.md`, `tests/test_progress_json.py`). The app is in `app/`
+(Tauri 2, plain HTML and JS, no bundler). Screens: start (drop, file and folder picker through `osascript`, level,
+mapping, ownership box), running (live events, cancel), result (both scores, filter and search, finding detail with
+explain and fix steps, report export to Downloads in every format and audience, doctor). `cargo check`,
+`tauri dev` and `tauri build --bundles app` (AREA.app, 11 MB) work. The front end was run in a browser against a
+mock of the Tauri bridge with a real event stream and scan file. The built window could not be driven here (no
+window was visible to the screen tools), so the Rust commands were not exercised through the window: run
+`cd app && npm run dev` and scan once by hand. Also done: a time budget for the code analysis step
+(`AREA_CODE_BUDGET`, default 900 s; rules that did not run are listed and the step fails, exit code 3).
+Not done: compare screen, baseline from the app, first-run toolchain install screen, Windows and Linux, signing
+and notarization, update channel, the model layer.
+
+Engine contract (first, before any UI):
+1. `--progress json` already writes one JSON object per event (`ui.py`). Write down its events and the exit
+   codes (0 ok, 1 gate or verify failed, 2 error, 3 a REA step failed) in `schemas/` and version it.
+2. Every UI action maps to one existing command: scan, findings, explain, fix, report, verify, diff, baseline,
+   evidence, doctor, setup. The scan JSON is the only data the UI reads.
+
+Steps:
+1. Prerequisites: Rust toolchain, Tauri CLI, Xcode command line tools (not installed on this Mac; about 3 GB
+   free disk is needed, and the disk is full now).
+2. Skeleton: start screen (drop target, level, ownership box that cannot be skipped, optional mapping.txt),
+   scan screen with live steps from the JSON events, result screen with both scores and the "capped because"
+   note. Quick and Standard only.
+3. Findings (filter, evidence, flow path, explain, fix, baseline with a required reason), compare, report
+   export (all formats, audience, masking audit result shown), settings with `doctor` output.
+4. Toolchain install on first run (`area setup`: size and sources shown, about 1.8 GB), Python sidecar
+   packaging, signing and notarization (needs an Apple developer account).
+5. Later: Windows and Linux, auto update, then the optional model layer (local OpenAI-compatible endpoint or
+   API key in the Keychain; explanation only, never findings or scores; send preview and masking audit first;
+   scanned content is data, the model gets no tools). Account sign-in only if the providers' terms allow it.
+
+Done when: a user scans an owned APK from the app at all levels the engine offers, exports a PDF, and the
+scores match the command line byte for byte.
+
+Risks: sidecar size, notarization, only macOS arm64 verified end to end, Windows paths for REA and JADX
+untested.

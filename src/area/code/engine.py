@@ -6,6 +6,8 @@ code (androidx, okhttp, ...) one step lower, because the app does not control th
 """
 from __future__ import annotations
 
+import time
+
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
@@ -25,6 +27,8 @@ class Ctx:
     app_package: str = ""
     exported: Optional[set] = None     # names of exported components from the manifest, None = unknown
     components: Optional[set] = None   # every component the manifest declares
+    deadline: Optional[float] = None   # time.monotonic() value after which no new rule starts
+    skipped: Optional[list] = None     # ids of the rules that did not run because the deadline passed
 
 
 @dataclass
@@ -79,7 +83,11 @@ def run_rules(index: Index, rules: List[Rule], ctx: Ctx,
     """`suppress` maps a rule id to (file, line) places to leave out, where a stronger rule already
     reports the same code."""
     out: List[Dict[str, Any]] = []
-    for r in rules:
+    for pos, r in enumerate(rules):
+        if ctx.deadline is not None and time.monotonic() > ctx.deadline:
+            if ctx.skipped is not None:
+                ctx.skipped.extend(x.id for x in rules[pos:])
+            break
         try:
             hits = r.detect(index, ctx)
         except (IndexError, KeyError, ValueError, RecursionError):
