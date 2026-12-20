@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix: a deep rescan into the same folder no longer analyzes the JADX output of an earlier build.
+- Fix: `detect`, `status` and `playbook` fail on a missing target; `diff` and `verify` say when a scan file is
+  missing; a missing `--mapping` file stops the scan before REA starts; `area <command> --help` shows that
+  command's own options.
 - Scoring version 4: two scores, RE resistance and dependency risk, each with its own caps. Caps are
   harder for findings with confidence of 80% or more. See docs/scoring.md.
 - `area setup` installs Node.js, JADX and REA into `~/.area-tools` with live progress.
@@ -12,7 +16,7 @@
   truth that the tests compare area against. See demo/README.md.
 - Class names are read from the dex tables, so classes in the default package (R8 output) are counted.
 - A rule matched in several decompiled files reports the worst one and lists the others.
-- Skill asks five multiple-choice questions on the first command and treats REA as a required step.
+- Skill asks six multiple-choice questions on the first command and treats REA as a required step.
 
 ## 0.2.0
 

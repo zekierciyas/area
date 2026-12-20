@@ -146,6 +146,10 @@ def execute(args: Any, name: str, capture: Optional[Dict[str, Any]] = None) -> i
     if not os.path.exists(args.target):
         err("target not found: %s" % args.target)
         return 2
+    mp = getattr(args, "mapping", None)
+    if mp and not os.path.isfile(mp):
+        err("mapping file not found: %s" % mp)
+        return 2
 
     # ownership
     authorized = args.authorized

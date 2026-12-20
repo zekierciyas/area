@@ -37,7 +37,7 @@ class _Root(argparse.ArgumentParser):
 def _build_parser() -> argparse.ArgumentParser:
     p = _Root(prog="area", description="Anti-reverse-engineering auditor")
     p.add_argument("--version", action="version", version="area " + __version__)
-    sub = p.add_subparsers(dest="cmd", required=False)
+    sub = p.add_subparsers(dest="cmd", required=False, parser_class=argparse.ArgumentParser)
 
     for name, help_ in (("scan", "scan a target and score it"), ("quick", "alias of scan --level quick")):
         s = sub.add_parser(name, help=help_)
@@ -256,6 +256,9 @@ def _deep(args: argparse.Namespace) -> int:
     if not os.path.exists(args.target):
         print("error: target not found: %s" % args.target, file=sys.stderr)
         return 2
+    if args.mapping and not os.path.isfile(args.mapping):
+        print("error: mapping file not found: %s" % args.mapping, file=sys.stderr)
+        return 2
     out_dir = args.out_dir or os.path.join(
         "out", "deep-" + os.path.basename(os.path.normpath(args.target)))
     try:
@@ -315,6 +318,8 @@ def _apply_baseline(scan: dict, path: str) -> dict:
 
 def _scan_or_load(arg: str, authorized: bool) -> dict:
     """A scan JSON file is loaded. Anything else is scanned as a target."""
+    if arg.lower().endswith(".json") and not os.path.exists(arg):
+        raise FileNotFoundError("scan file not found: %s" % arg)
     if arg.lower().endswith(".json") and os.path.isfile(arg):
         data = _read_json(arg)
         if not isinstance(data, dict) or "findings" not in data or "score" not in data:
@@ -508,6 +513,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0 if not args.rest else 2
         return main(args.rest)
 
+    if args.cmd in ("detect", "status", "playbook") and getattr(args, "target", None) \
+            and not os.path.exists(args.target):
+        print("error: target not found: %s" % args.target, file=sys.stderr)
+        return 2
     if args.cmd == "detect":
         print(detect_kind(args.target).value)
         return 0
