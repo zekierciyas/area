@@ -690,8 +690,11 @@ def _table(doc: Doc, header: List[str], rows: List[List[str]]) -> None:
 
 def _blocks(doc: Doc, blocks: Sequence[Any]) -> None:
     """Generic rendering of format-neutral blocks (the reviewer report)."""
-    for b in blocks:
+    for i, b in enumerate(blocks):
         kind = b[0]
+        nxt = blocks[i + 1][0] if i + 1 < len(blocks) else ""
+        if kind in ("p", "lines", "h4") and nxt in ("table", "code"):
+            doc.need(64)                                  # a label stays on the page of the table or code it introduces
         if kind == "h2":
             doc.heading(b[1], 2)
         elif kind == "h3":
@@ -725,6 +728,7 @@ def render_pdf(scan: Dict[str, Any], audience: str = "developer", theme: str = "
     if audience == "reviewer":
         from .full import build_reviewer_blocks
 
+        doc.new_page()                                    # the report starts below the cover, never on it
         _blocks(doc, build_reviewer_blocks(scan)[2:])    # the cover replaces the title and metadata
         _chrome(doc, scan)
         return _write(doc.pages)
