@@ -30,19 +30,23 @@ flowchart LR
 | CI pipeline | `area ci app.apk --fail-on high` | Blocking a release, SARIF for GitHub code scanning |
 | All of them, drawn | [docs/overview.md](docs/overview.md) | What goes in and what comes out of each path |
 
+## Desktop app
+
+| 1. Drop an app or type a site address, pick a level | 2. Watch every check run |
+|---|---|
+| ![New scan screen](docs/images/app-scan.png) | ![A scan in progress](docs/images/app-progress.png) |
+| **3. Read findings, explain and fix steps, save a report** | **4. Hand the scan to an agent or a local model** |
+| ![A result with its findings](docs/images/app-result.png) | ![The agent card after a logic review](docs/images/app-agent.png) |
+
+Shown: the demo shop in [examples/logic-review](examples/logic-review/README.md). Every screen: [docs/app.md](docs/app.md).
+
 ## Install
 
 About a minute, no network needed. Get the code, install the `area` command, check it:
 
 ```bash
 git clone https://github.com/zekierciyas/area.git && cd area
-```
-
-```bash
 python3 install.py
-```
-
-```bash
 area doctor
 ```
 
@@ -77,8 +81,6 @@ its same-origin scripts and their source maps (no crawling, no login, no payload
 server configuration for the header findings and `area verify` checks the live site again.
 
 ## Commands
-
-Every command has `--help`, and `area explain <command>` shows its modes and examples.
 
 ### Scan a target
 
@@ -117,7 +119,7 @@ Every command has `--help`, and `area explain <command>` shows its modes and exa
 
 `area agent` (agents and local models, below), `area pack` (reports, evidence and decompiled code in one folder),
 and `deep`, `import`, `playbook`, `evidence`, `audit-masking`, `detect`, `status`, `quick`. All of them, with
-examples: [docs/commands.md](docs/commands.md).
+examples: [docs/commands.md](docs/commands.md). Every command has `--help`; `area explain <command>` shows examples.
 
 ## Scan levels
 
@@ -156,10 +158,9 @@ flowchart LR
   G --> M["scan.agent.json<br/>REA-… findings, verdicts, notes"]
 ```
 
-`area agent list` shows what is installed. `area agent run scan.json --task logic|triage|report|fix --agent <id>`
-hands one task to it; the answer passes the same check as `area import` and lands in a separate file, so the
-deterministic scan never changes. Local models keep the data on your machine or network. Details and the
-`agents.json` format: [docs/agents.md](docs/agents.md).
+`area agent list` shows what is installed; `area agent run scan.json --task logic|triage|report|fix --agent <id>`
+hands it one task. The answer passes the same check as `area import` and lands in a separate file, so the scan never
+changes; local models keep the data on your machine or network. `agents.json` and more: [docs/agents.md](docs/agents.md).
 
 ## Safety
 
@@ -177,7 +178,6 @@ area reads targets and never runs them. Only `area scan https://...` (plain GETs
 | [docs/rules.md](docs/rules.md) | Every rule area can report |
 | [docs/rea-hybrid.md](docs/rea-hybrid.md) | Deep analysis with REA |
 | [docs/agents.md](docs/agents.md) · [docs/logic-review.md](docs/logic-review.md) | Agents and local models · business logic review |
-| [docs/app.md](docs/app.md) | The desktop app (macOS) |
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/development.md](docs/development.md) · [LICENSE](LICENSE) | Contributing, code layout, adding a check · MIT license |
 | [demo/README.md](demo/README.md) · [examples/logic-review](examples/logic-review/README.md) | Demo apps with an answer key · a worked logic review |
 

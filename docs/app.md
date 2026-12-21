@@ -18,6 +18,40 @@ to an `area` command you installed yourself. Scans are saved in
 What it does: scan a file, a folder or a website address at any level, watch the steps, read the findings with
 explain and fix steps, export a report, and open earlier reports. Event format: `schemas/progress-events.md`.
 
+## Walkthrough
+
+The screens below show a standard scan of the demo shop in
+[examples/logic-review](../examples/logic-review/README.md), followed by a logic review from an agent.
+
+**1. New scan.** Drop a file or folder, choose one, or type a website address. Pick a level: quick (static only),
+standard (built-in checks and REA) or deep (adds decompiled code checks). Tick "Continue with an agent" to hand
+the result to an agent when the scan ends. Confirm that you may test the target, then Start scan.
+
+![New scan screen](images/app-scan.png)
+
+**2. Scanning.** Every step and check is printed as it runs; warnings are shown in amber. Cancel stops the scan.
+
+![A scan in progress](images/app-progress.png)
+
+**3. Result.** The two scores, a count per severity and the findings. Click a finding for where it is, the
+evidence, why it matters and the fix; "explain" and "fix steps" show more. The banner switches between the plain
+scan and the scan with an agent's findings (marked `REA-...`).
+
+![A result with its findings](images/app-result.png)
+
+**4. Continue with an agent.** Pick the agent or local model, the task and whether the code may be shared. The card
+says what is sent and where before anything is. Run shows the agent's steps live; its findings land in a separate
+result. Below it, save a report (format and audience) or an analysis pack.
+
+![The agent card after a logic review](images/app-agent.png)
+
+**5. Setup.** Every agent CLI and local model server area knows, whether it is ready, what it may do and how to
+make it ready. Connect a local model server on another port or another machine of your local network.
+
+![Setup screen](images/app-setup.png)
+
+History lists every saved scan with its grade; open one to read it again or export a new report.
+
 ## Agents and local models (optional)
 
 Setup lists every agent CLI (Claude Code, Codex, Gemini CLI, ones added in `agents.json`) and local model server
