@@ -3,7 +3,7 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
-const GRADE_COLOR = { A: "#1fb373", B: "#1fb373", C: "#e39e0d", D: "#e04559", F: "#e04559" };
+const GRADE_COLOR = { A: "#2bffa6", B: "#2bffa6", C: "#ffc53d", D: "#ff8a3d", F: "#ff3b6b" };
 const SVG = "http://www.w3.org/2000/svg";
 
 let busy = false;
@@ -70,10 +70,13 @@ function ring(box, score, grade) {
     for (const k in attrs) el.setAttribute(k, attrs[k]);
     return el;
   };
-  svg.appendChild(mk("circle", { cx: 52, cy: 52, r, fill: "none", stroke: "#26354f", "stroke-width": 8 }));
+  svg.appendChild(mk("circle", { cx: 52, cy: 52, r, fill: "none", stroke: "#152029", "stroke-width": 8 }));
+  svg.appendChild(mk("circle", { cx: 52, cy: 52, r: r + 7, fill: "none", stroke: "#1e2c37", "stroke-width": 2,
+    "stroke-dasharray": "1 5" }));
   if (score != null) {
     svg.appendChild(mk("circle", {
-      cx: 52, cy: 52, r, fill: "none", stroke: GRADE_COLOR[grade] || "#808c9e", "stroke-width": 8, "stroke-linecap": "round",
+      cx: 52, cy: 52, r, fill: "none", stroke: GRADE_COLOR[grade] || "#7d8f9c", "stroke-width": 8, "stroke-linecap": "butt",
+      class: "arc", style: "color:" + (GRADE_COLOR[grade] || "#7d8f9c"),
       "stroke-dasharray": (c * score / 100) + " " + c, transform: "rotate(-90 52 52)",
     }));
   }
