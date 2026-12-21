@@ -47,7 +47,7 @@
    {
     "operation": "rea_native_declarations",
     "input": {
-     "path": "/private/var/folders/t1/ddb53l9j3237b_9997vrhwsr0000gp/T/rea-android-rzPN8H/target.apk"
+     "path": "/tmp/rea-android-demo/target.apk"
     },
     "response": {
      "content": [
