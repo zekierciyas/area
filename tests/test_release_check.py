@@ -2,6 +2,7 @@ import copy
 import importlib.util
 import json
 import os
+import subprocess
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +40,23 @@ class RatchetTests(unittest.TestCase):
         text = "\n".join(rc.ratchet_problems(EXPECTED, new))
         for needle in (decoy["id"], gone["id"], "hardened minimum", "vulnerable maximum"):
             self.assertIn(needle, text)
+
+
+class BaseTests(unittest.TestCase):
+    def test_a_base_without_the_answer_key_is_skipped(self):
+        # main started with one commit and no demo/expected.json: the first PR into it must not fail.
+        root = rc.git_show("HEAD", "demo/expected.json")
+        self.assertIsNotNone(root)
+        first = subprocess.run(["git", "rev-list", "--max-parents=0", "HEAD"], cwd=rc.ROOT,
+                               capture_output=True, text=True).stdout.split()
+        for sha in first:
+            if subprocess.run(["git", "cat-file", "-e", sha + ":demo/expected.json"], cwd=rc.ROOT,
+                              capture_output=True).returncode:
+                self.assertIsNone(rc.git_show(sha, "demo/expected.json"))
+
+    def test_a_base_that_does_not_exist_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            rc.git_show("no-such-branch-xyz", "demo/expected.json")
 
 
 if __name__ == "__main__":
