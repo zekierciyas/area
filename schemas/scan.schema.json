@@ -1,0 +1,626 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "area scan result",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "provenance",
+    "score",
+    "findings"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 3
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "artifact_name",
+        "artifact_sha256",
+        "kind",
+        "scan_timestamp",
+        "area_version",
+        "analysis_mode",
+        "enabled_checks",
+        "categories_assessed"
+      ],
+      "properties": {
+        "artifact_name": {
+          "type": "string"
+        },
+        "artifact_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "kind": {
+          "enum": [
+            "android_apk",
+            "android_aab",
+            "android_aar",
+            "ios_ipa",
+            "ios_dylib",
+            "electron",
+            "dotnet",
+            "web_js",
+            "unknown"
+          ]
+        },
+        "scan_timestamp": {
+          "type": "string"
+        },
+        "area_version": {
+          "type": "string"
+        },
+        "analysis_mode": {
+          "enum": [
+            "builtin",
+            "hybrid"
+          ]
+        },
+        "enabled_checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "categories_assessed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/category"
+          }
+        }
+      }
+    },
+    "score": {
+      "type": "object",
+      "required": [
+        "cap",
+        "cap_at",
+        "cap_confident",
+        "categories",
+        "coverage",
+        "dependencies",
+        "grade",
+        "overall",
+        "scoring_version"
+      ],
+      "properties": {
+        "scoring_version": {
+          "type": "integer"
+        },
+        "overall": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "grade": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "F",
+            "N/A"
+          ]
+        },
+        "coverage": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "cap": {
+          "enum": [
+            "critical",
+            "high",
+            null
+          ]
+        },
+        "categories": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/category"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "assessed",
+              "dimension",
+              "findings",
+              "inconclusive",
+              "score",
+              "weight"
+            ],
+            "properties": {
+              "score": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "weight": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "assessed": {
+                "type": "boolean"
+              },
+              "inconclusive": {
+                "type": "boolean"
+              },
+              "findings": {
+                "type": "integer"
+              },
+              "dimension": {
+                "enum": [
+                  "resistance",
+                  "dependencies"
+                ]
+              }
+            }
+          }
+        },
+        "cap_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "cap_confident": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "dependencies": {
+          "type": "object",
+          "required": [
+            "score",
+            "grade",
+            "assessed",
+            "inconclusive",
+            "cap",
+            "cap_at",
+            "cap_confident",
+            "findings"
+          ],
+          "properties": {
+            "score": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "grade": {
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D",
+                "F",
+                "N/A"
+              ]
+            },
+            "assessed": {
+              "type": "boolean"
+            },
+            "inconclusive": {
+              "type": "boolean"
+            },
+            "cap": {
+              "enum": [
+                "critical",
+                "high",
+                null
+              ]
+            },
+            "cap_at": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "cap_confident": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "findings": {
+              "type": "integer"
+            }
+          }
+        },
+        "blind": {
+          "type": "object",
+          "properties": {
+            "readable": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "partly": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "cap": {
+              "type": "integer"
+            },
+            "applied": {
+              "type": "boolean"
+            },
+            "rule_coverage": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "refuted": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "file",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "accepted": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "severity",
+          "title",
+          "reason",
+          "accepted_on"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/$defs/category"
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "accepted_on": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "method": {
+      "type": "object"
+    },
+    "surface": {
+      "type": "object"
+    },
+    "reviewer_notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "section",
+          "text",
+          "evidence"
+        ],
+        "properties": {
+          "section": {
+            "enum": [
+              "summary",
+              "finding"
+            ]
+          },
+          "finding": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "category": {
+      "enum": [
+        "obfuscation",
+        "anti_tamper",
+        "anti_debug",
+        "secrets",
+        "network",
+        "storage",
+        "exposure",
+        "third_party"
+      ]
+    },
+    "finding": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "category",
+        "severity",
+        "evidence",
+        "impact",
+        "fix",
+        "attacker_effort",
+        "effort",
+        "confidence",
+        "source",
+        "inconclusive"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "category": {
+          "$ref": "#/$defs/category"
+        },
+        "severity": {
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "info"
+          ]
+        },
+        "evidence": {
+          "type": "object",
+          "required": [
+            "file",
+            "snippet",
+            "id"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "snippet": {
+              "type": "string"
+            },
+            "line": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "limitations": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          }
+        },
+        "impact": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "object",
+          "required": [
+            "summary"
+          ],
+          "properties": {
+            "summary": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            },
+            "before": {
+              "type": "string"
+            },
+            "lang": {
+              "type": "string"
+            }
+          }
+        },
+        "masvs": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mastg": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attacker_effort": {
+          "enum": [
+            "minutes",
+            "hours",
+            "days"
+          ]
+        },
+        "effort": {
+          "enum": [
+            "S",
+            "M",
+            "L"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "source": {
+          "enum": [
+            "area",
+            "rea"
+          ]
+        },
+        "inconclusive": {
+          "type": "boolean"
+        },
+        "flow": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "file",
+              "line",
+              "role"
+            ],
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              },
+              "method": {
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "source",
+                  "call",
+                  "assign",
+                  "sink",
+                  "return",
+                  "note"
+                ]
+              },
+              "code": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "chain": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "basis": {
+          "enum": [
+            "manifest",
+            "metadata",
+            "signature",
+            "decompiled",
+            "flow",
+            "native",
+            "pattern",
+            "chain",
+            ""
+          ]
+        },
+        "tier": {
+          "enum": [
+            "confirmed",
+            "likely",
+            "possible",
+            ""
+          ]
+        },
+        "attacker_scenario": {
+          "type": "string"
+        },
+        "preconditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "likelihood": {
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            ""
+          ]
+        },
+        "cwe": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CWE-[0-9]+$"
+          }
+        },
+        "needs_manual_verification": {
+          "type": "boolean"
+        },
+        "dynamic_check": {
+          "type": "string"
+        },
+        "base_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    }
+  }
+}

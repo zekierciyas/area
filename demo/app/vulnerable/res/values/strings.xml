@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Area Demo (vulnerable)</string>
+    <!-- fake key for the demo, not a real credential -->
+    <string name="maps_key">AIzaSyDEMO0FAKE1KEY2XY3Z4A5B6C7D8E9F0GA</string>
+</resources>

@@ -1,0 +1,30 @@
+name: Wrong finding (false positive or missed weakness)
+description: A rule fired where it should not, or missed something it should find
+labels: [rules]
+body:
+  - type: input
+    id: rule
+    attributes:
+      label: Rule id
+      placeholder: AREA-JS-006
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [false positive, missed weakness, wrong severity]
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: A minimal sample
+      description: The smallest code or config that shows it. Your own code only, no secrets.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why the result is wrong

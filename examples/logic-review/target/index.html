@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Demo shop (area-logic-review example)</title>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a id="admin-link" href="#/admin" hidden>Admin</a>
+  <input id="coupon" placeholder="Coupon">
+  <p>Total: <span id="total">0.00</span></p>
+  <button onclick="shop.placeOrder(document.getElementById('coupon').value)">Place order</button>
+</body>
+</html>

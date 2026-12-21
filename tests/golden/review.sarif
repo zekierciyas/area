@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "area",
+          "version": "0.2.0",
+          "rules": [
+            {
+              "id": "AREA-MANIFEST-001",
+              "name": "AreaManifest001",
+              "shortDescription": {
+                "text": "Application is debuggable"
+              },
+              "fullDescription": {
+                "text": "A debuggable build lets anyone attach a debugger and inspect or change the running app."
+              },
+              "help": {
+                "text": "remove it"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "category": "anti_debug",
+                "tags": [
+                  "security",
+                  "MASVS-RESILIENCE-4",
+                  "external/cwe/cwe-489"
+                ],
+                "security-severity": "9.5"
+              }
+            },
+            {
+              "id": "REA-FLOW-001",
+              "name": "ReaFlow001",
+              "shortDescription": {
+                "text": "Outside data reaches a WebView load"
+              },
+              "fullDescription": {
+                "text": "A link, intent or web page can choose what the WebView loads. With JavaScript on, that page runs with the app's cookies and bridges."
+              },
+              "help": {
+                "text": "check the host"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "category": "exposure",
+                "tags": [
+                  "security",
+                  "MASVS-PLATFORM-2",
+                  "external/cwe/cwe-79"
+                ],
+                "security-severity": "5.5"
+              }
+            },
+            {
+              "id": "REA-STO-005",
+              "name": "ReaSto005",
+              "shortDescription": {
+                "text": "No screen capture protection"
+              },
+              "fullDescription": {
+                "text": "Screenshots, screen recording and the recent-apps preview can show sensitive screens."
+              },
+              "help": {
+                "text": "set the flag"
+              },
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "category": "storage",
+                "tags": [
+                  "security",
+                  "MASVS-PLATFORM-3",
+                  "external/cwe/cwe-200"
+                ],
+                "security-severity": "3.0"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "AREA-MANIFEST-001",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "Application is debuggable: impact"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "AndroidManifest.xml"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "areaEvidence/v1": "f1c716827c1ac27d"
+          },
+          "properties": {
+            "severity": "critical",
+            "confidence": 1.0,
+            "fixEffort": "M",
+            "source": "area",
+            "evidence": "android:debuggable=\"true\"",
+            "basis": "manifest",
+            "tier": "confirmed",
+            "likelihood": "high",
+            "cwe": [
+              "CWE-489"
+            ]
+          }
+        },
+        {
+          "ruleId": "REA-FLOW-001",
+          "ruleIndex": 1,
+          "level": "warning",
+          "message": {
+            "text": "Outside data reaches a WebView load: impact"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "jadx:B.java"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "areaEvidence/v1": "41c7f6b3f4fd2a0c"
+          },
+          "properties": {
+            "severity": "medium",
+            "confidence": 0.9,
+            "fixEffort": "M",
+            "source": "area",
+            "evidence": "loadUrl(u)",
+            "basis": "flow",
+            "tier": "confirmed",
+            "likelihood": "medium",
+            "cwe": [
+              "CWE-79"
+            ]
+          },
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "A.java"
+                          },
+                          "region": {
+                            "startLine": 3
+                          }
+                        },
+                        "message": {
+                          "text": "source: getIntent()"
+                        }
+                      }
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "B.java"
+                          },
+                          "region": {
+                            "startLine": 9
+                          }
+                        },
+                        "message": {
+                          "text": "sink: loadUrl(u)"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "REA-STO-005",
+          "ruleIndex": 2,
+          "level": "note",
+          "message": {
+            "text": "No screen capture protection: impact"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "jadx:C.java"
+                },
+                "region": {
+                  "startLine": 4
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "areaEvidence/v1": "682cae1657150831"
+          },
+          "properties": {
+            "severity": "low",
+            "confidence": 0.3,
+            "fixEffort": "M",
+            "source": "area",
+            "evidence": "setContentView",
+            "basis": "decompiled",
+            "tier": "possible",
+            "likelihood": "low",
+            "cwe": [
+              "CWE-200"
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "artifact": "a.apk",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "analysisMode": "hybrid",
+        "scoringVersion": 5,
+        "reResistance": 59,
+        "reResistanceGrade": "F",
+        "dependencyRisk": null,
+        "dependencyRiskGrade": "N/A"
+      }
+    }
+  ]
+}

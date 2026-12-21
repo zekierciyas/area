@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AREA</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside id="side">
+    <div class="brand"><span class="word">AREA<span class="cursor" aria-hidden="true">▋</span></span><span class="sub">anti-reverse-engineering auditor</span></div>
+    <nav>
+      <button class="nav" data-view="scan" id="navScan">New scan</button>
+      <button class="nav" data-view="history" id="navHistory">History</button>
+      <button class="nav" data-view="setup" id="navSetup">Setup</button>
+    </nav>
+    <div class="engine"><span id="dot" class="dot"></span><span id="engineText">Checking engine</span></div>
+  </aside>
+
+  <main>
+    <!-- New scan -->
+    <section id="scan" class="view">
+      <h2>New scan</h2>
+      <p class="lead">Point it at an app, a package or a website address. Nothing from the target is ever run.</p>
+      <div id="drop" tabindex="0">
+        <div class="glyph" aria-hidden="true">+</div>
+        <p class="big">Drop an app here</p>
+        <p class="muted">APK, AAB, AAR, IPA, dylib, Electron app, JS bundle, .NET assembly, or a website</p>
+        <input id="target" type="text" placeholder="Path or https://your-site.example" aria-label="Target path or website address" spellcheck="false">
+        <p id="webNote" class="note" hidden>Website scan: area downloads the page, the scripts it declares on the same origin and their
+          source maps with plain GET requests. It does not crawl, log in or run scripts.</p>
+        <div class="pick"><button type="button" id="pickFile" class="ghost">Choose file</button>
+          <button type="button" id="pickFolder" class="ghost">Choose folder</button></div>
+      </div>
+
+      <div class="levels" role="radiogroup" aria-label="Scan level">
+        <label class="level"><input type="radio" name="level" value="quick"><span><b>Quick</b><i>Static only. Seconds.</i></span></label>
+        <label class="level"><input type="radio" name="level" value="standard" checked><span><b>Standard</b><i>Built-in checks and REA. Seconds.</i></span></label>
+        <label class="level"><input type="radio" name="level" value="deep"><span><b>Deep</b><i>Adds decompiled code checks. Minutes.</i></span></label>
+      </div>
+
+      <details class="opts"><summary>Options</summary>
+        <label for="mapping">mapping.txt</label>
+        <input id="mapping" type="text" placeholder="R8 or ProGuard mapping of this build (optional)" spellcheck="false">
+      </details>
+
+      <div id="scanClaude" class="claude-opt" hidden>
+        <label class="check"><input id="autoAgent" type="checkbox">
+          <span>Continue with an agent or a local model after the scan</span></label>
+        <div class="stack" id="autoAgentOpts" hidden>
+          <select id="autoWho" aria-label="Agent or local model for after the scan"></select>
+          <p id="autoSetup" class="note" hidden></p>
+          <select id="autoTask" aria-label="Claude task">
+            <option value="triage">Check the findings against the code</option>
+            <option value="logic">Business logic review</option>
+            <option value="report">Plain-language summary</option></select>
+          <label class="check small"><input id="autoCode" type="checkbox"><span>Share the code (not masked)</span></label>
+        </div>
+      </div>
+
+      <label class="check"><input id="authorized" type="checkbox">
+        <span>I own this target, or I have written permission to test it.</span></label>
+      <button id="go" class="primary" disabled>Start scan</button>
+      <p id="startError" class="error" role="alert"></p>
+    </section>
+
+    <!-- Running -->
+    <section id="running" class="view" hidden>
+      <div class="hero">
+        <div class="spin" aria-hidden="true"></div>
+        <div><h2 id="runTitle">Scanning</h2><p class="muted" id="runNote">Deep scans of large apps can take minutes.</p></div>
+        <button id="cancel" class="ghost light">Cancel</button>
+      </div>
+      <ul id="log" aria-live="polite"></ul>
+    </section>
+
+    <!-- Result -->
+    <section id="result" class="view" hidden>
+      <div class="hero cover">
+        <div class="cover-text">
+          <span class="eyebrow">Scan result</span>
+          <h2 id="resName"></h2>
+          <p class="muted" id="resMeta"></p>
+          <div id="chips" class="chips"></div>
+        </div>
+        <div class="rings">
+          <div class="ring-box"><div id="reRing"></div><span class="cap">RE resistance</span></div>
+          <div class="ring-box"><div id="depRing"></div><span class="cap">Dependency risk</span></div>
+        </div>
+      </div>
+      <div id="banner" role="status"></div>
+      <div id="agentBanner" class="agent-banner" hidden><span id="agentBannerText"></span>
+        <button type="button" id="agentSwitch" class="ghost"></button></div>
+      <p class="note" id="analysis"></p>
+
+      <div class="grid">
+        <div>
+          <h3>Findings</h3>
+          <div class="tools">
+            <select id="sevFilter" aria-label="Severity"><option value="">All (no info)</option><option>critical</option><option>high</option>
+              <option>medium</option><option>low</option><option value="info">info</option></select>
+            <input id="search" type="text" placeholder="Search id or title" aria-label="Search findings" spellcheck="false">
+          </div>
+          <ul id="top"></ul>
+        </div>
+        <div>
+          <div id="detail" class="card" hidden>
+            <h3 id="dTitle"></h3>
+            <p class="muted" id="dWhere"></p>
+            <pre class="out" id="dEvidence"></pre>
+            <p id="dImpact"></p>
+            <p id="dFix"></p>
+            <button type="button" class="ghost" id="explain">Explain</button>
+            <button type="button" class="ghost" id="fixSteps">Fix steps</button>
+            <pre class="out" id="dText" hidden></pre>
+          </div>
+          <div id="agentCard" class="card claude" hidden>
+            <h3>Continue with an agent</h3>
+            <p class="muted">Optional. Hand this scan to an agent as a task: run it here with an agent CLI on this Mac (Claude
+              Code, Codex, Gemini CLI or one you added) or a local model (Ollama, LM Studio, llama.cpp), open it in Claude Code,
+              or take the prompt and the task folder to any other agent. The scan itself is not changed; the agent's
+              findings are kept apart and marked.</p>
+            <div id="agentWhoRow" class="stack">
+              <label for="agentWho">Agent</label>
+              <select id="agentWho" aria-label="Agent or local model"></select>
+              <input id="agentModel" type="text" list="agentModels" placeholder="Model" spellcheck="false" aria-label="Model">
+              <datalist id="agentModels"></datalist>
+              <div id="agentSetup" class="agent-setup" hidden>
+                <p id="agentSetupText" class="note"></p>
+                <button type="button" id="agentRecheck" class="ghost">Look again</button>
+              </div>
+            </div>
+            <label for="agentTask">Task</label>
+            <select id="agentTask">
+              <option value="triage">Check the findings against the code</option>
+              <option value="logic">Business logic review (flows, roles, prices, OTP)</option>
+              <option value="report">Plain-language summary and reviewer notes</option>
+              <option value="fix">Fix the findings in my source code (new git branch)</option></select>
+            <label class="check small"><input id="agentCode" type="checkbox">
+              <span>Share the code with the agent: decompiled sources, the site copy or the folder below</span></label>
+            <div id="agentCodeRow" hidden>
+              <input id="agentCodeDir" type="text" placeholder="Code folder (optional, for a local app or JS folder)" spellcheck="false" aria-label="Code folder">
+              <div class="pick"><button type="button" id="pickAgentCode" class="ghost">Choose folder</button></div>
+            </div>
+            <div id="agentSourceRow" hidden>
+              <input id="agentSource" type="text" placeholder="Source repository (git, no uncommitted changes)" spellcheck="false" aria-label="Source repository">
+              <div class="pick"><button type="button" id="pickAgentSource" class="ghost">Choose folder</button></div>
+              <input id="agentIds" type="text" placeholder="Finding ids, comma-separated (default: critical, high, medium)" spellcheck="false" aria-label="Finding ids">
+            </div>
+            <div id="agentLangRow" class="row2" hidden>
+              <select id="agentLang" aria-label="Summary language"><option value="en">English</option><option value="tr">Türkçe</option></select>
+              <span></span>
+            </div>
+            <p class="note" id="agentPrivacy"></p>
+            <div class="pick">
+              <button type="button" id="agentRun" class="primary">Run with Claude</button>
+              <button type="button" id="agentOpen" class="ghost">Open in Claude Code</button>
+              <button type="button" id="agentCopy" class="ghost">Copy prompt</button>
+              <button type="button" id="agentSave" class="ghost">Save task folder</button>
+            </div>
+            <p id="agentNoClaude" class="note" hidden>No agent CLI or local model is ready on this Mac, so Run is off. Copy
+              prompt and Save task folder work with any agent. Setup lists what was found and how to add more.</p>
+            <div id="agentBusy" hidden><div class="pick"><span class="spin small" aria-hidden="true"></span>
+              <span id="agentBusyText">Claude is working...</span>
+              <button type="button" id="agentCancel" class="ghost">Cancel</button></div></div>
+            <ul id="agentLog" class="agent-log" aria-live="polite" hidden></ul>
+            <p id="agentMsg" class="muted" role="status"></p>
+            <pre class="out" id="agentText" hidden></pre>
+            <div class="pick" id="agentTextTools" hidden><button type="button" id="agentTextCopy" class="ghost">Copy text</button></div>
+          </div>
+          <div class="card">
+            <h3>Report</h3>
+            <div class="row2">
+              <select id="fmt" aria-label="Format"><option value="pdf">PDF</option><option value="html">HTML</option>
+                <option value="md">Markdown</option><option value="docx">DOCX</option><option value="json">JSON</option>
+                <option value="sarif">SARIF</option></select>
+              <select id="aud" aria-label="Audience"><option value="developer">Developer</option>
+                <option value="executive">Executive</option><option value="reviewer">Reviewer</option></select>
+            </div>
+            <button type="button" id="export" class="primary">Save report as...</button>
+            <p id="exported" class="muted"></p>
+          </div>
+          <div class="card">
+            <h3>Analysis pack</h3>
+            <p class="muted">Everything the tools produced, as files for another tool or an LLM: scan, reports, REA evidence,
+              decompiled Java, Ghidra pseudo code, the site copy.</p>
+            <div id="packParts"></div>
+            <p id="packWarn" class="note" hidden>Code, pseudo code, binaries and the site copy are not masked and can hold real
+              secrets. Keep the pack private.</p>
+            <div class="row2">
+              <select id="packKind" aria-label="Pack type"><option value="zip">One zip file</option><option value="folder">A folder</option></select>
+              <span></span>
+            </div>
+            <button type="button" id="packGo" class="primary">Save pack as...</button>
+            <p id="packed" class="muted"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section id="history" class="view" hidden>
+      <h2>History</h2>
+      <p class="lead">Scans saved by this app. Open one to read its findings or export a new report from it.</p>
+      <ul id="histList" class="hist"></ul>
+      <p id="histEmpty" class="muted" hidden>No scans yet.</p>
+    </section>
+
+    <!-- Setup -->
+    <section id="setup" class="view" hidden>
+      <h2>Setup</h2>
+      <div id="installCard" class="card">
+        <h3>Install the area engine</h3>
+        <p id="installLead" class="lead">The app runs the area command line engine. Choose a folder: area is downloaded there
+          from GitHub and installed for you (python3 and git are needed).</p>
+        <input id="installDir" type="text" placeholder="Folder for the download, for example /Users/you/Developer" spellcheck="false" aria-label="Install folder">
+        <div class="pick"><button type="button" id="pickInstall" class="ghost">Choose folder</button>
+          <button type="button" id="install" class="primary">Download and install</button></div>
+        <p class="muted">The repository may not be public yet. If the download fails, clone it yourself, run its installer and
+          point the app to the <code>area</code> command it created:</p>
+        <input id="enginePath" type="text" placeholder="/Users/you/.local/bin/area" spellcheck="false" aria-label="Path of the area command">
+        <div class="pick"><button type="button" id="useEngine" class="ghost">Use this command</button></div>
+        <pre id="installLog" class="out" hidden></pre>
+        <p id="installMsg" class="error" role="status"></p>
+      </div>
+      <div class="card claude">
+        <h3>Agents and local models</h3>
+        <p class="muted">AREA works without them. Every result has a "Continue with an agent" card: check findings against
+          the code, a business logic review, a plain-language summary or fixes on a new git branch. Agent CLIs use their
+          own sign-in; local models (Ollama, LM Studio, llama.cpp) keep the data on this machine. Nothing is sent until you
+          start a task.</p>
+        <h4>Local model server</h4>
+        <p class="muted">Ollama, LM Studio and llama.cpp on their usual ports are found by themselves. For another port
+          or a machine on your local network, enter its address. Public addresses are refused.</p>
+        <div class="row-input">
+          <input id="localEndpoint" type="text" spellcheck="false" placeholder="http://localhost:11434 or http://192.168.1.20:1234/v1" aria-label="Local model server address">
+          <button type="button" id="localConnect">Connect</button>
+        </div>
+        <p id="localStatus" class="muted"></p>
+        <h4>Agents and models area knows</h4>
+        <ul id="agentList" class="agent-list"></ul>
+        <div class="pick"><button type="button" id="agentRefresh" class="ghost">Look again</button></div>
+        <p id="claudeStatus" class="muted"></p>
+        <p class="note">More agents (Cursor, opencode, Aider, your own tool) are added in <code>~/.config/area/agents.json</code>;
+          see docs/agents.md. A local server on another port or machine of the local network: <code>area agent run --agent
+          local --endpoint http://host:port/v1</code>.</p>
+        <label class="check"><input id="claudeOn" type="checkbox"><span>Offer "Continue with an agent after the scan" on the scan screen</span></label>
+        <div class="row2">
+          <select id="claudeModel" aria-label="Claude model"><option value="opus">Claude: Opus (best results)</option>
+            <option value="sonnet">Claude: Sonnet (faster)</option></select>
+          <label class="inline">Claude limit per task, $ <input id="claudeBudget" type="number" min="0.5" max="100" step="0.5" value="5" aria-label="Claude spending limit per task in dollars"></label>
+        </div>
+      </div>
+      <div class="card">
+        <h3>This machine</h3>
+        <button type="button" id="doctor" class="ghost">Run doctor</button>
+        <pre id="doctorOut" class="out" hidden></pre>
+      </div>
+    </section>
+  </main>
+  <script src="main.js"></script>
+</body>
+</html>

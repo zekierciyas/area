@@ -1,0 +1,283 @@
+{
+  "findings": [
+    {
+      "id": "REA-LOGIC-001",
+      "title": "Order total and item prices are computed in the browser and sent to the server",
+      "category": "exposure",
+      "severity": "high",
+      "evidence": {
+        "file": "app.js",
+        "line": 40,
+        "snippet": "body: JSON.stringify({ items: items, total: total, coupon: couponCode }),",
+        "limitations": "Static reading of the client. The server code was not available, so whether it recomputes the total is not known."
+      },
+      "flow": [
+        {"file": "app.js", "line": 28, "role": "source", "method": "cartTotal", "code": "total += line.price * line.quantity;"},
+        {"file": "app.js", "line": 31, "role": "return", "method": "cartTotal", "code": "return Math.round(total * (1 - discount) * 100) / 100;"},
+        {"file": "app.js", "line": 35, "role": "assign", "method": "placeOrder", "code": "const total = cartTotal(couponCode);"},
+        {"file": "app.js", "line": 40, "role": "sink", "method": "placeOrder", "code": "body: JSON.stringify({ items: items, total: total, coupon: couponCode }),"}
+      ],
+      "impact": "The price of an order is decided by the buyer's browser. If the server uses the total or the per-item prices it receives, a buyer can pay any amount they choose.",
+      "fix": {
+        "summary": "Send only product ids, quantities and the coupon code. Look up prices and validate the coupon on the server, compute the total there and charge that amount.",
+        "code": "// server\nconst lines = await db.products.byIds(req.body.items.map(i => i.id));\nconst total = priceOrder(lines, req.body.items, await coupons.validate(req.body.coupon, user));\n// ignore any total or price field sent by the client"
+      },
+      "cwe": ["CWE-602"],
+      "likelihood": "high",
+      "confidence": 0.75,
+      "preconditions": ["the buyer has an account and can place an order"],
+      "needs_manual_verification": true,
+      "dynamic_check": "On a staging copy you own, place an order and compare the amount charged with the server's own price list; it must not depend on the total field.",
+      "attacker_effort": "minutes",
+      "effort": "M"
+    },
+    {
+      "id": "REA-LOGIC-002",
+      "title": "Every coupon code and its discount rate is shipped to the browser, including a 100% staff code",
+      "category": "secrets",
+      "severity": "high",
+      "evidence": {
+        "file": "app.js",
+        "line": 7,
+        "snippet": "const COUPONS = { WELCOME10: 0.1, SPRING25: 0.25, STAFF100: 1.0 };",
+        "limitations": "The list is read from the client bundle. Whether the server keeps its own list is not known."
+      },
+      "flow": [
+        {"file": "app.js", "line": 7, "role": "source", "method": "", "code": "const COUPONS = { WELCOME10: 0.1, SPRING25: 0.25, STAFF100: 1.0 };"},
+        {"file": "app.js", "line": 18, "role": "call", "method": "applyCoupon", "code": "const rate = COUPONS[code.trim().toUpperCase()];"},
+        {"file": "app.js", "line": 30, "role": "assign", "method": "cartTotal", "code": "const discount = couponCode ? applyCoupon(couponCode) : 0;"},
+        {"file": "app.js", "line": 40, "role": "sink", "method": "placeOrder", "code": "body: JSON.stringify({ items: items, total: total, coupon: couponCode }),"}
+      ],
+      "impact": "Anyone who opens the site's script reads all codes, including internal ones meant for staff, and the coupon check itself runs in the browser.",
+      "fix": {
+        "summary": "Remove the coupon table from the client. Validate codes on the server, per user, with expiry and usage limits, and keep staff discounts behind staff authentication.",
+        "code": "// client: send the code only\nbody: JSON.stringify({ items, coupon: couponCode })"
+      },
+      "cwe": ["CWE-602", "CWE-200"],
+      "likelihood": "high",
+      "confidence": 0.85,
+      "preconditions": ["none: the script is public"],
+      "needs_manual_verification": false,
+      "dynamic_check": "Search the deployed bundle for coupon codes after the fix; none should appear.",
+      "attacker_effort": "minutes",
+      "effort": "S"
+    },
+    {
+      "id": "REA-LOGIC-003",
+      "title": "The login code and the user's token reach the browser before the code is verified",
+      "category": "exposure",
+      "severity": "critical",
+      "evidence": {
+        "file": "app.js",
+        "line": 67,
+        "snippet": "if (entered === sessionStorage.getItem(\"pendingCode\")) {",
+        "limitations": "The response shape is inferred from the fields the client reads (data.code, data.user.token)."
+      },
+      "flow": [
+        {"file": "app.js", "line": 62, "role": "source", "method": "requestLoginCode", "code": "sessionStorage.setItem(\"pendingCode\", data.code);"},
+        {"file": "app.js", "line": 67, "role": "call", "method": "verifyLoginCode", "code": "if (entered === sessionStorage.getItem(\"pendingCode\")) {"},
+        {"file": "app.js", "line": 69, "role": "assign", "method": "verifyLoginCode", "code": "session = { token: user.token, role: user.role, id: user.id };"},
+        {"file": "app.js", "line": 70, "role": "sink", "method": "verifyLoginCode", "code": "localStorage.setItem(\"session\", JSON.stringify(session));"}
+      ],
+      "impact": "The one-time code is compared in the browser, and the server already returned the session token when the code was requested. Knowing a user's email is then enough to get their session: this is an account takeover.",
+      "fix": {
+        "summary": "The code request must return nothing but success. Send the code only to the user's email or phone, verify it on the server with an attempt limit and an expiry, and issue the session token only after it matches.",
+        "code": "// server\nPOST /login/code   -> 204, code sent out of band\nPOST /login/verify { email, code } -> checks code (max 5 tries, 10 min) -> sets an HttpOnly session cookie"
+      },
+      "cwe": ["CWE-603", "CWE-287"],
+      "likelihood": "high",
+      "confidence": 0.85,
+      "preconditions": ["the attacker knows the victim's email address"],
+      "needs_manual_verification": false,
+      "dynamic_check": "On a staging copy you own, request a login code and inspect the response in the browser's network panel; it must contain neither the code nor a token.",
+      "attacker_effort": "minutes",
+      "effort": "M"
+    },
+    {
+      "id": "REA-LOGIC-004",
+      "title": "Admin access is decided by a role kept in the browser; the admin endpoint shows no server-side check",
+      "category": "exposure",
+      "severity": "medium",
+      "evidence": {
+        "file": "app.js",
+        "line": 77,
+        "snippet": "return session && session.role === \"admin\";",
+        "limitations": "Hiding the link is fine in itself. The risk is only real if /api/admin/users does not check the role on the server, which the client cannot show."
+      },
+      "flow": [
+        {"file": "app.js", "line": 69, "role": "source", "method": "verifyLoginCode", "code": "session = { token: user.token, role: user.role, id: user.id };"},
+        {"file": "app.js", "line": 77, "role": "call", "method": "showAdminLink", "code": "return session && session.role === \"admin\";"},
+        {"file": "app.js", "line": 81, "role": "sink", "method": "loadAllUsers", "code": "const response = await fetch(API + \"/admin/users\", {"}
+      ],
+      "impact": "The role lives in localStorage, where the user can change it. If the admin API relies on the interface hiding the link, any logged-in user can read every user record.",
+      "fix": {
+        "summary": "Check the role on the server for every admin endpoint, from the server's own session data, never from a value the client sends or stores.",
+        "code": "// server\napp.get('/api/admin/users', requireRole('admin'), listUsers);"
+      },
+      "cwe": ["CWE-602", "CWE-285"],
+      "likelihood": "medium",
+      "confidence": 0.6,
+      "preconditions": ["the attacker has a normal account"],
+      "needs_manual_verification": true,
+      "dynamic_check": "On a staging copy you own, call the admin endpoint with a non-admin test account; it must answer 403.",
+      "attacker_effort": "minutes",
+      "effort": "S"
+    },
+    {
+      "id": "REA-LOGIC-005",
+      "title": "The confirmation step follows order creation directly and carries no proof of payment",
+      "category": "exposure",
+      "severity": "medium",
+      "evidence": {
+        "file": "app.js",
+        "line": 48,
+        "snippet": "const response = await fetch(API + \"/orders/\" + orderId + \"/confirm\", {",
+        "limitations": "The payment provider integration is not in the client code. Whether the server checks the payment status before confirming is not known."
+      },
+      "flow": [
+        {"file": "app.js", "line": 43, "role": "source", "method": "placeOrder", "code": "location.hash = \"#/confirm/\" + order.id;"},
+        {"file": "app.js", "line": 48, "role": "sink", "method": "confirmOrder", "code": "const response = await fetch(API + \"/orders/\" + orderId + \"/confirm\", {"}
+      ],
+      "impact": "The client moves to the confirmation route right after creating the order, and the confirm call sends only the order id. If the server confirms on that call alone, an order can be shipped without being paid.",
+      "fix": {
+        "summary": "Confirm an order only from the payment provider's signed webhook (or a server-side status lookup), never from a client call. Make the client confirm page read-only.",
+        "code": "// server\nprovider.onWebhook('payment.succeeded', verifySignature, e => orders.markPaid(e.orderId));"
+      },
+      "cwe": ["CWE-841"],
+      "likelihood": "medium",
+      "confidence": 0.6,
+      "preconditions": ["the attacker can create an order"],
+      "needs_manual_verification": true,
+      "dynamic_check": "On a staging copy you own, create an order without paying and check that its status stays unpaid.",
+      "attacker_effort": "minutes",
+      "effort": "M"
+    },
+    {
+      "id": "REA-LOGIC-006",
+      "title": "Orders are loaded by id with no sign of an ownership check",
+      "category": "exposure",
+      "severity": "medium",
+      "evidence": {
+        "file": "app.js",
+        "line": 88,
+        "snippet": "const response = await fetch(API + \"/orders/\" + orderId, {",
+        "limitations": "A possible insecure direct object reference. Only the server can show whether it checks that the order belongs to the caller."
+      },
+      "flow": [
+        {"file": "app.js", "line": 88, "role": "sink", "method": "loadOrder", "code": "const response = await fetch(API + \"/orders/\" + orderId, {"}
+      ],
+      "impact": "If the server returns any order whose id is asked for, users can read other customers' orders, addresses included.",
+      "fix": {
+        "summary": "On the server, load orders by id and owner together, and answer 404 when the order belongs to someone else. Prefer random, non-sequential ids.",
+        "code": "// server\nconst order = await db.orders.findOne({ id: req.params.id, userId: req.session.userId });"
+      },
+      "cwe": ["CWE-639"],
+      "likelihood": "medium",
+      "confidence": 0.5,
+      "preconditions": ["the attacker has an account"],
+      "needs_manual_verification": true,
+      "dynamic_check": "On a staging copy you own, open one test user's order while logged in as a second test user; it must answer 404.",
+      "attacker_effort": "minutes",
+      "effort": "S"
+    },
+    {
+      "id": "REA-LOGIC-007",
+      "title": "After login the page redirects to any address given in the next parameter",
+      "category": "exposure",
+      "severity": "medium",
+      "evidence": {
+        "file": "app.js",
+        "line": 96,
+        "snippet": "location.href = next || \"/\";",
+        "limitations": "Read from the client code."
+      },
+      "flow": [
+        {"file": "app.js", "line": 95, "role": "source", "method": "afterLogin", "code": "const next = new URLSearchParams(location.search).get(\"next\");"},
+        {"file": "app.js", "line": 96, "role": "sink", "method": "afterLogin", "code": "location.href = next || \"/\";"}
+      ],
+      "impact": "A link to the real login page can send the user to another site right after they log in, which makes phishing pages look trustworthy.",
+      "fix": {
+        "summary": "Accept only same-site paths in next: it must start with a single / and not with // or a scheme.",
+        "code": "const safe = next && next.startsWith(\"/\") && !next.startsWith(\"//\") ? next : \"/\";\nlocation.href = safe;"
+      },
+      "cwe": ["CWE-601"],
+      "likelihood": "medium",
+      "confidence": 0.85,
+      "preconditions": ["the victim follows a crafted link and logs in"],
+      "needs_manual_verification": false,
+      "dynamic_check": "After the fix, a next value pointing to another host must land on the home page.",
+      "attacker_effort": "minutes",
+      "effort": "S"
+    },
+    {
+      "id": "REA-LOGIC-008",
+      "title": "The session token and role are kept in localStorage",
+      "category": "storage",
+      "severity": "low",
+      "evidence": {
+        "file": "app.js",
+        "line": 70,
+        "snippet": "localStorage.setItem(\"session\", JSON.stringify(session));",
+        "limitations": "Read from the client code."
+      },
+      "flow": [
+        {"file": "app.js", "line": 70, "role": "assign", "method": "verifyLoginCode", "code": "localStorage.setItem(\"session\", JSON.stringify(session));"},
+        {"file": "app.js", "line": 10, "role": "source", "method": "", "code": "let session = JSON.parse(localStorage.getItem(\"session\") || \"null\");"}
+      ],
+      "impact": "Any script that runs on the page, through an XSS bug or a compromised third-party script, can read the token and use the session elsewhere.",
+      "fix": {
+        "summary": "Keep the session in a Secure, HttpOnly, SameSite cookie set by the server, and read the role from the server instead of storing it.",
+        "code": "Set-Cookie: __Host-session=...; Path=/; Secure; HttpOnly; SameSite=Lax"
+      },
+      "cwe": ["CWE-922"],
+      "likelihood": "low",
+      "confidence": 0.8,
+      "preconditions": ["a script injection or a compromised script on the page"],
+      "needs_manual_verification": false,
+      "dynamic_check": "After the fix, localStorage holds no token and document.cookie does not show the session cookie.",
+      "attacker_effort": "hours",
+      "effort": "M"
+    },
+    {
+      "id": "REA-LOGIC-009",
+      "title": "The buyer controls the price: a public coupon table plus a client-computed total",
+      "category": "exposure",
+      "severity": "high",
+      "evidence": {
+        "file": "app.js",
+        "line": 40,
+        "snippet": "body: JSON.stringify({ items: items, total: total, coupon: couponCode }),",
+        "limitations": "A chain of REA-LOGIC-001 and REA-LOGIC-002; its weight comes from them."
+      },
+      "chain": ["REA-LOGIC-001", "REA-LOGIC-002"],
+      "impact": "Together, the two findings let a buyer apply an internal 100% code or simply send a lower total, so pricing depends entirely on server checks that the client gives no sign of.",
+      "fix": {
+        "summary": "Fix both: price and coupon validation on the server only."
+      },
+      "confidence": 0.75,
+      "attacker_effort": "minutes",
+      "effort": "M"
+    }
+  ],
+  "verdicts": [
+    {
+      "id": "AREA-JS-001",
+      "status": "context",
+      "note": "A front end is always readable in the browser. The real risk in this code is the business logic it decides on its own, listed as REA-LOGIC findings."
+    }
+  ],
+  "reviewer_notes": [
+    {
+      "section": "summary",
+      "text": "The built-in scan saw only readable code. The logic review found that the browser decides the price, holds the coupon list and verifies the login code itself; the login flow is an account takeover and should be fixed first.",
+      "evidence": ["REA-LOGIC-003", "REA-LOGIC-001", "REA-LOGIC-002"]
+    },
+    {
+      "section": "finding",
+      "finding": "REA-LOGIC-004",
+      "text": "Hiding the admin link is correct UI behavior; the finding stands only if the admin API skips its own role check, so verify that endpoint first.",
+      "evidence": ["REA-LOGIC-004"]
+    }
+  ],
+  "coverage": ["exposure", "secrets", "storage"]
+}

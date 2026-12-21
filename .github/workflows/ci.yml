@@ -1,0 +1,120 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Python 3.9 (the oldest version area supports) has no build for Ubuntu 26.04, the current ubuntu-latest,
+        # so it runs on 24.04. The newest Python runs on the newest images.
+        include:
+          - { os: ubuntu-24.04, python: "3.9" }
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: macos-latest, python: "3.9" }
+          - { os: macos-latest, python: "3.13" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Compile every module
+        run: python -m compileall -q src scripts tests
+      - name: Run tests
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests
+
+  package:
+    name: package installs and runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Install the wheel and scan the example outside the repository
+        run: |
+          python -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          area --version
+          area scan "$GITHUB_WORKSPACE/examples/logic-review/target" --authorized -o scan.json
+          area report scan.json -f md -o report.md
+          area report scan.json -f sarif -o report.sarif
+          area agent list
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+
+  docs:
+    name: generated docs are current
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Render docs/commands.md and compare
+        env:
+          PYTHONPATH: src
+        run: |
+          python scripts/render_docs.py
+          git diff --exit-code -- docs/
+
+  ratchet:
+    name: demo ratchet (pull requests)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: No detection may be lost and no decoy reported
+        env:
+          PYTHONPATH: src
+        run: python scripts/release_check.py --base "origin/${{ github.base_ref }}" --skip-tests
+
+  app:
+    name: desktop app builds (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check the UI script
+        run: node --check app/ui/main.js
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: cargo check
+        working-directory: app/src-tauri
+        run: cargo check --locked

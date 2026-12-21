@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "REA findings file for area import",
+  "type": "object",
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "category",
+          "severity",
+          "evidence",
+          "impact",
+          "fix"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^REA-[A-Z0-9]{2,12}-[0-9]{3}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "category": {
+            "enum": [
+              "obfuscation",
+              "anti_tamper",
+              "anti_debug",
+              "secrets",
+              "network",
+              "storage",
+              "exposure",
+              "third_party"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "evidence": {
+            "type": "object",
+            "required": [
+              "file",
+              "snippet"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "snippet": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer"
+              },
+              "limitations": {
+                "type": "string"
+              }
+            }
+          },
+          "impact": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fix": {
+            "type": "object",
+            "required": [
+              "summary"
+            ],
+            "properties": {
+              "summary": {
+                "type": "string",
+                "minLength": 1
+              },
+              "code": {
+                "type": "string"
+              }
+            }
+          },
+          "masvs": {
+            "type": "string"
+          },
+          "attacker_effort": {
+            "enum": [
+              "minutes",
+              "hours",
+              "days"
+            ]
+          },
+          "effort": {
+            "enum": [
+              "S",
+              "M",
+              "L"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "inconclusive": {
+            "type": "boolean"
+          },
+          "flow": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "required": [
+                "file",
+                "line",
+                "role"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "integer"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [
+                    "source",
+                    "call",
+                    "assign",
+                    "sink",
+                    "return",
+                    "note"
+                  ]
+                },
+                "code": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "chain": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string"
+            }
+          },
+          "attacker_scenario": {
+            "type": "string"
+          },
+          "preconditions": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string"
+            }
+          },
+          "likelihood": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "cwe": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "pattern": "^CWE-[0-9]+$"
+            }
+          },
+          "needs_manual_verification": {
+            "type": "boolean"
+          },
+          "dynamic_check": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "verdicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "confirmed",
+              "refuted",
+              "context"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "basis": {
+            "enum": [
+              "traced",
+              "pattern"
+            ]
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "reviewer_notes": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "required": [
+          "section",
+          "text",
+          "evidence"
+        ],
+        "properties": {
+          "section": {
+            "enum": [
+              "summary",
+              "finding"
+            ]
+          },
+          "finding": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 800
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

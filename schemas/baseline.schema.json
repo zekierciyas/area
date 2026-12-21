@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "area baseline of accepted risks",
+  "type": "object",
+  "required": ["version", "entries"],
+  "properties": {
+    "version": {"const": 1},
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "reason", "accepted_on"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "category": {"enum": ["obfuscation", "anti_tamper", "anti_debug", "secrets", "network",
+                                "storage", "exposure", "third_party"]},
+          "reason": {"type": "string", "minLength": 1, "maxLength": 500},
+          "accepted_on": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+          "expires": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+        }
+      }
+    }
+  }
+}

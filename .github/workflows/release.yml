@@ -1,0 +1,85 @@
+name: release
+
+# Push a tag such as v0.3.0 on a commit of main. The tag must match the version (pyproject.toml; a test keeps
+# the app and the package on the same version) and CHANGELOG.md must have a "## 0.3.0" section. The workflow
+# builds the Python package and the macOS app and drafts a GitHub release with them: the CHANGELOG section on top,
+# then the notes GitHub generates from merged pull requests. Nothing is published until you publish the draft.
+# Steps: docs/development.md, "Releasing".
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "$GITHUB_REF_NAME is not on main"; exit 1; }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The tag matches pyproject.toml
+        run: |
+          want="$(python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+          test "${GITHUB_REF_NAME#v}" = "$want" || { echo "tag $GITHUB_REF_NAME, pyproject $want"; exit 1; }
+      - name: CHANGELOG.md has notes for this version
+        run: python scripts/release_notes.py "$GITHUB_REF_NAME"
+      - name: Tests
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests
+      - name: Build
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build AREA.app (unsigned)
+        working-directory: app
+        run: |
+          npm ci
+          npx tauri build --bundles app
+          cd src-tauri/target/release/bundle/macos
+          ditto -c -k --keepParent AREA.app "$GITHUB_WORKSPACE/AREA-macos-$(uname -m).zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: AREA-macos-*.zip
+
+  release:
+    needs: [python, app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Draft the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release_notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "AREA $GITHUB_REF_NAME" --generate-notes --notes-file "$RUNNER_TEMP/notes.md"

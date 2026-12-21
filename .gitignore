@@ -1,0 +1,19 @@
+# Python caches and build output
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# Generated scan output (reports, evidence, verdicts)
+out/
+
+# OS and editor
+.DS_Store
+.idea/
+.vscode/

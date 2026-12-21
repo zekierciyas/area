@@ -1,0 +1,1402 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "M01",
+      "group": "manifest",
+      "title": "Debuggable build",
+      "vulnerable": "android:debuggable=\"true\"",
+      "hardened": "not set in release",
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-001"
+      ],
+      "needles": [],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M02",
+      "group": "manifest",
+      "title": "Backups allowed",
+      "vulnerable": "android:allowBackup=\"true\"",
+      "hardened": "allowBackup=\"false\"",
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-002"
+      ],
+      "needles": [],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M03",
+      "group": "manifest",
+      "title": "Cleartext traffic allowed",
+      "vulnerable": "usesCleartextTraffic=\"true\"",
+      "hardened": "false, and a network security config",
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-003"
+      ],
+      "needles": [],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M04",
+      "group": "manifest",
+      "title": "Exported service without permission (SyncService)",
+      "vulnerable": "exported=\"true\"",
+      "hardened": "exported=\"false\"",
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-004"
+      ],
+      "needles": [
+        "SyncService"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M05",
+      "group": "manifest",
+      "title": "Exported receiver without permission (BootReceiver)",
+      "vulnerable": "exported=\"true\"",
+      "hardened": "exported=\"false\"",
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-004"
+      ],
+      "needles": [
+        "BootReceiver"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M06",
+      "group": "manifest",
+      "title": "Exported provider without permission (NotesProvider)",
+      "vulnerable": "exported=\"true\"",
+      "hardened": "exported=\"false\"",
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-004"
+      ],
+      "needles": [
+        "NotesProvider"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M07",
+      "group": "manifest",
+      "title": "Exported Messenger service without caller check (MessengerService)",
+      "vulnerable": "exported=\"true\", no caller check",
+      "hardened": "exported=\"false\"",
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-004"
+      ],
+      "needles": [
+        "MessengerService"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M08",
+      "group": "manifest",
+      "title": "Exported deep-link activity (LinkActivity)",
+      "vulnerable": "exported, browsable, no permission",
+      "hardened": "not exported, no deep link",
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-005"
+      ],
+      "needles": [
+        "LinkActivity"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M09",
+      "group": "manifest",
+      "title": "Exported redirect activity (RedirectActivity)",
+      "vulnerable": "exported, no permission",
+      "hardened": "not exported",
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-005"
+      ],
+      "needles": [
+        "RedirectActivity"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M10",
+      "group": "decoy",
+      "title": "Launcher activity is exported (MainActivity)",
+      "vulnerable": "exported=\"true\" (required)",
+      "hardened": "exported=\"true\" (required)",
+      "class": "decoy",
+      "rules": [
+        "AREA-MANIFEST-005"
+      ],
+      "needles": [
+        "MainActivity"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "A launcher activity must be exported. It must not appear in the finding."
+    },
+    {
+      "id": "M11",
+      "group": "manifest",
+      "title": "Task hijacking surface",
+      "vulnerable": "allowTaskReparenting=\"true\", taskAffinity=\"\"",
+      "hardened": "defaults",
+      "class": "static",
+      "rules": [
+        "AREA-MANIFEST-006"
+      ],
+      "needles": [
+        "allowTaskReparenting"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M12",
+      "group": "manifest",
+      "title": "Overlay permission requested",
+      "vulnerable": "SYSTEM_ALERT_WINDOW",
+      "hardened": "not requested",
+      "class": "decompiled",
+      "rules": [
+        "REA-PKG-003"
+      ],
+      "needles": [
+        "SYSTEM_ALERT_WINDOW"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": "From REA's inspect-android-package (area standard and deep)."
+    },
+    {
+      "id": "M13",
+      "group": "manifest",
+      "title": "Sensitive screen without FLAG_SECURE",
+      "vulnerable": "no FLAG_SECURE (Windowing)",
+      "hardened": "FLAG_SECURE set",
+      "class": "gap-decompiled",
+      "rules": [],
+      "needles": [
+        "Windowing"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M14",
+      "group": "manifest",
+      "title": "Mutable PendingIntent (Notifier)",
+      "vulnerable": "FLAG_MUTABLE, empty intent",
+      "hardened": "FLAG_IMMUTABLE, explicit intent",
+      "class": "decompiled",
+      "rules": [
+        "REA-IPC-001"
+      ],
+      "needles": [
+        "Notifier"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "M15",
+      "group": "webview",
+      "title": "WebView debugging enabled (WebDebug)",
+      "vulnerable": "setWebContentsDebuggingEnabled(true)",
+      "hardened": "false",
+      "class": "decompiled",
+      "rules": [
+        "REA-WEB-005"
+      ],
+      "needles": [
+        "WebDebug"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "S01",
+      "group": "storage",
+      "title": "Token in plain SharedPreferences (PrefsStore)",
+      "vulnerable": "putString(token)",
+      "hardened": "sealed with a Keystore key",
+      "class": "decompiled",
+      "rules": [
+        "REA-STO-001",
+        "REA-FLOW-007"
+      ],
+      "needles": [
+        "PrefsStore"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "S02",
+      "group": "storage",
+      "title": "Token written to the log (LogSink)",
+      "vulnerable": "Log.d(\"auth\", \"token=\" + token)",
+      "hardened": "no sensitive value logged",
+      "class": "decompiled",
+      "rules": [
+        "REA-LOG-001",
+        "REA-FLOW-006"
+      ],
+      "needles": [
+        "LogSink"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "S03",
+      "group": "storage",
+      "title": "Token written to external storage (ExtStore)",
+      "vulnerable": "getExternalStorageDirectory()",
+      "hardened": "internal files dir",
+      "class": "decompiled",
+      "rules": [
+        "REA-STO-003"
+      ],
+      "needles": [
+        "ExtStore"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "S04",
+      "group": "storage",
+      "title": "Token copied to the clipboard (ClipHelper)",
+      "vulnerable": "ClipboardManager.setPrimaryClip",
+      "hardened": "no clipboard use",
+      "class": "decompiled",
+      "rules": [
+        "REA-STO-004",
+        "REA-FLOW-008"
+      ],
+      "needles": [
+        "ClipHelper"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "K01",
+      "group": "secrets",
+      "title": "AWS access key in code (Secrets)",
+      "vulnerable": "string constant AKIA...",
+      "hardened": "from the backend",
+      "class": "static",
+      "rules": [
+        "AREA-SECRET-001"
+      ],
+      "needles": [
+        "classes.dex"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "K02",
+      "group": "secrets",
+      "title": "Google API key in strings.xml",
+      "vulnerable": "resource string AIza...",
+      "hardened": "not in the app",
+      "class": "static",
+      "rules": [
+        "AREA-SECRET-005"
+      ],
+      "needles": [
+        "resources.arsc"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "K03",
+      "group": "secrets",
+      "title": "JWT in assets/config.json",
+      "vulnerable": "eyJ... token",
+      "hardened": "no token",
+      "class": "static",
+      "rules": [
+        "AREA-SECRET-006"
+      ],
+      "needles": [
+        "assets/config.json"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "K04",
+      "group": "secrets",
+      "title": "Private key in assets/server_key.pem",
+      "vulnerable": "PEM private key block",
+      "hardened": "none",
+      "class": "static",
+      "rules": [
+        "AREA-SECRET-002"
+      ],
+      "needles": [
+        "server_key.pem"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "K05",
+      "group": "secrets",
+      "title": "Slack token, Base64 in code (Secrets)",
+      "vulnerable": "decoded at run time",
+      "hardened": "none",
+      "class": "decompiled",
+      "rules": [
+        "REA-SEC-001"
+      ],
+      "needles": [
+        "Secrets"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": "Evasion: the pattern never appears in the file."
+    },
+    {
+      "id": "K06",
+      "group": "secrets",
+      "title": "GitHub token assembled at run time (Secrets)",
+      "vulnerable": "two fields joined",
+      "hardened": "none",
+      "class": "decompiled",
+      "rules": [
+        "REA-SEC-001"
+      ],
+      "needles": [
+        "Secrets"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": "Evasion: split constants."
+    },
+    {
+      "id": "K07",
+      "group": "secrets",
+      "title": "Key XOR-encoded in code (XorKey)",
+      "vulnerable": "XOR 0x5A byte array",
+      "hardened": "none",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-012"
+      ],
+      "needles": [
+        "XorKey"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "K08",
+      "group": "secrets",
+      "title": "Encrypted asset with its key in code (ModelKey)",
+      "vulnerable": "assets/model.enc + AES key",
+      "hardened": "key from the backend",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-003",
+        "REA-CRY-004"
+      ],
+      "needles": [
+        "ModelKey",
+        "model.enc"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "K09",
+      "group": "secrets",
+      "title": "Keystore file shipped in assets",
+      "vulnerable": "assets/release.jks",
+      "hardened": "none",
+      "class": "static",
+      "rules": [
+        "AREA-SECRET-007"
+      ],
+      "needles": [
+        "release.jks"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "K10",
+      "group": "decoy",
+      "title": "Placeholder instead of a key (Secrets)",
+      "vulnerable": "\"YOUR_API_KEY_HERE\"",
+      "hardened": "same",
+      "class": "decoy",
+      "rules": [],
+      "needles": [
+        "YOUR_API"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "Must not be reported as a secret."
+    },
+    {
+      "id": "C01",
+      "group": "crypto",
+      "title": "ECB mode (EcbBox)",
+      "vulnerable": "Cipher.getInstance(\"AES\")",
+      "hardened": "AES/GCM/NoPadding",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-001"
+      ],
+      "needles": [
+        "EcbBox"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "C02",
+      "group": "crypto",
+      "title": "Key literal in code (KeyHolder)",
+      "vulnerable": "new SecretKeySpec(\"0123...\".getBytes())",
+      "hardened": "Keystore-generated key",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-003"
+      ],
+      "needles": [
+        "KeyHolder"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "C03",
+      "group": "crypto",
+      "title": "MD5 password hash (PassHash)",
+      "vulnerable": "MessageDigest.getInstance(\"MD5\")",
+      "hardened": "PBKDF2WithHmacSHA256",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-002"
+      ],
+      "needles": [
+        "PassHash"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "C04",
+      "group": "crypto",
+      "title": "Constant GCM nonce (IvBox)",
+      "vulnerable": "new byte[12]",
+      "hardened": "random nonce per message",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-004"
+      ],
+      "needles": [
+        "IvBox"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "C05",
+      "group": "crypto",
+      "title": "Key derived from ANDROID_ID (DeviceKey)",
+      "vulnerable": "Settings.Secure android_id",
+      "hardened": "Keystore key",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-005"
+      ],
+      "needles": [
+        "DeviceKey"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "C06",
+      "group": "crypto",
+      "title": "java.util.Random for an OTP (OtpGen)",
+      "vulnerable": "new Random()",
+      "hardened": "SecureRandom",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-006"
+      ],
+      "needles": [
+        "OtpGen"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "C07",
+      "group": "crypto",
+      "title": "MAC compared with Arrays.equals (MacCheck)",
+      "vulnerable": "not constant time",
+      "hardened": "MessageDigest.isEqual",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-007"
+      ],
+      "needles": [
+        "MacCheck"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "C08",
+      "group": "crypto",
+      "title": "SecureRandom seeded with a constant (SeedRng)",
+      "vulnerable": "setSeed(42)",
+      "hardened": "no seed",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-008"
+      ],
+      "needles": [
+        "SeedRng"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "C09",
+      "group": "crypto",
+      "title": "RSA with PKCS#1 v1.5 padding (RsaBox)",
+      "vulnerable": "RSA/ECB/PKCS1Padding",
+      "hardened": "OAEPWithSHA-256AndMGF1Padding",
+      "class": "decompiled",
+      "rules": [
+        "REA-CRY-009"
+      ],
+      "needles": [
+        "RsaBox"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "C10",
+      "group": "decoy",
+      "title": "SHA-1 in eMRTD code (MrtdSupport)",
+      "vulnerable": "ICAO 9303 requires SHA-1",
+      "hardened": "same",
+      "class": "decoy",
+      "rules": [
+        "REA-CRY-002"
+      ],
+      "needles": [
+        "MrtdSupport"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "Reported at info with an eMRTD note in both variants. An info finding is not an alarm."
+    },
+    {
+      "id": "N01",
+      "group": "network",
+      "title": "Trust manager accepts every certificate (TrustAll)",
+      "vulnerable": "empty checkServerTrusted",
+      "hardened": "default trust, pinned in the config",
+      "class": "decompiled",
+      "rules": [
+        "REA-NET-003"
+      ],
+      "needles": [
+        "TrustAll"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "N02",
+      "group": "network",
+      "title": "Hostname verifier always true (HostCheck)",
+      "vulnerable": "verify() { return true; }",
+      "hardened": "default verifier",
+      "class": "decompiled",
+      "rules": [
+        "REA-NET-001"
+      ],
+      "needles": [
+        "HostCheck"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "N03",
+      "group": "network",
+      "title": "WebView ignores TLS errors (SslWeb)",
+      "vulnerable": "handler.proceed()",
+      "hardened": "handler.cancel()",
+      "class": "decompiled",
+      "rules": [
+        "REA-NET-002"
+      ],
+      "needles": [
+        "SslWeb"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "N04",
+      "group": "network",
+      "title": "No certificate pinning",
+      "vulnerable": "no pin-set, no pinner",
+      "hardened": "pin-set in the network config",
+      "class": "static",
+      "rules": [
+        "AREA-NET-001"
+      ],
+      "needles": [],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "N05",
+      "group": "network",
+      "title": "User-installed CAs trusted",
+      "vulnerable": "<certificates src=\"user\"/>",
+      "hardened": "system CAs only",
+      "class": "static",
+      "rules": [
+        "AREA-NET-002"
+      ],
+      "needles": [
+        "src=\"user\""
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "N06",
+      "group": "network",
+      "title": "TLS 1.0 context (TlsFactory)",
+      "vulnerable": "SSLContext.getInstance(\"TLSv1\")",
+      "hardened": "\"TLSv1.2\"",
+      "class": "decompiled",
+      "rules": [
+        "REA-NET-004"
+      ],
+      "needles": [
+        "TlsFactory"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "N07",
+      "group": "network",
+      "title": "Mixed content allowed (MixedWeb)",
+      "vulnerable": "MIXED_CONTENT_ALWAYS_ALLOW",
+      "hardened": "MIXED_CONTENT_NEVER_ALLOW",
+      "class": "decompiled",
+      "rules": [
+        "REA-WEB-004"
+      ],
+      "needles": [
+        "MixedWeb"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "N08",
+      "group": "network",
+      "title": "API key in the URL query (UrlBuilder)",
+      "vulnerable": "?apikey=...",
+      "hardened": "key in a header",
+      "class": "decompiled",
+      "rules": [
+        "REA-NET-005"
+      ],
+      "needles": [
+        "UrlBuilder"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "N09",
+      "group": "decoy",
+      "title": "Trust manager that does validate (StrictTrust)",
+      "vulnerable": "throws CertificateException",
+      "hardened": "same",
+      "class": "decoy",
+      "rules": [
+        "REA-NET-003"
+      ],
+      "needles": [
+        "StrictTrust"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "Must not be reported by the trust-manager rule."
+    },
+    {
+      "id": "W01",
+      "group": "webview",
+      "title": "File access from file URLs (FileAccessWeb)",
+      "vulnerable": "setAllowFileAccessFromFileURLs(true)",
+      "hardened": "defaults",
+      "class": "decompiled",
+      "rules": [
+        "REA-WEB-001"
+      ],
+      "needles": [
+        "FileAccessWeb"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "W02",
+      "group": "webview",
+      "title": "JavaScript bridge exposes the token (JsBridge)",
+      "vulnerable": "addJavascriptInterface",
+      "hardened": "no bridge",
+      "class": "decompiled",
+      "rules": [
+        "REA-WEB-002"
+      ],
+      "needles": [
+        "JsBridge"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "W03",
+      "group": "webview",
+      "title": "Untrusted URL loaded (DeepLinkWeb)",
+      "vulnerable": "loadUrl(intent data)",
+      "hardened": "https and host allow-list",
+      "class": "decompiled",
+      "rules": [
+        "REA-WEB-003",
+        "REA-FLOW-001"
+      ],
+      "needles": [
+        "DeepLinkWeb"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "X01",
+      "group": "android",
+      "title": "Intent redirection (Nav)",
+      "vulnerable": "startActivity(getParcelableExtra)",
+      "hardened": "component allow-list",
+      "class": "decompiled",
+      "rules": [
+        "REA-IPC-002",
+        "REA-FLOW-002"
+      ],
+      "needles": [
+        "Nav.forward",
+        "getParcelableExtra"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "X02",
+      "group": "android",
+      "title": "Zip Slip (Unzip)",
+      "vulnerable": "new File(dir, entry.getName())",
+      "hardened": "canonical path check",
+      "class": "decompiled",
+      "rules": [
+        "REA-IPC-005",
+        "REA-FLOW-003"
+      ],
+      "needles": [
+        "Unzip"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "X03",
+      "group": "android",
+      "title": "Implicit broadcast carrying the token (TokenBroadcast)",
+      "vulnerable": "sendBroadcast(intent)",
+      "hardened": "setPackage and a permission",
+      "class": "decompiled",
+      "rules": [
+        "REA-IPC-003",
+        "REA-FLOW-009"
+      ],
+      "needles": [
+        "TokenBroadcast"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "X04",
+      "group": "android",
+      "title": "Password field without suggestion flags (PwdField)",
+      "vulnerable": "TEXT_VARIATION_PASSWORD",
+      "hardened": "plus TYPE_TEXT_FLAG_NO_SUGGESTIONS",
+      "class": "decompiled",
+      "rules": [
+        "REA-STO-005",
+        "REA-STO-006"
+      ],
+      "needles": [
+        "PwdField"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "X05",
+      "group": "android",
+      "title": "Local HTTP server on every interface (LocalServer)",
+      "vulnerable": "new ServerSocket(8080)",
+      "hardened": "loopback only",
+      "class": "decompiled",
+      "rules": [
+        "REA-NET-006"
+      ],
+      "needles": [
+        "LocalServer"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "X06",
+      "group": "android",
+      "title": "Path traversal in the provider (NotesProvider.openFile)",
+      "vulnerable": "new File(dir, uri.getPath())",
+      "hardened": "canonical path check",
+      "class": "decompiled",
+      "rules": [
+        "REA-IPC-004",
+        "REA-FLOW-003"
+      ],
+      "needles": [
+        "openFile"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "A01",
+      "group": "auth",
+      "title": "JWT with alg none accepted by the client (JwtParse)",
+      "vulnerable": "none accepted",
+      "hardened": "rejected, verified on the server",
+      "class": "decompiled",
+      "rules": [
+        "REA-AUTH-002"
+      ],
+      "needles": [
+        "JwtParse"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "A02",
+      "group": "auth",
+      "title": "PIN without lockout (PinGate)",
+      "vulnerable": "plain compare, unlimited tries",
+      "hardened": "lockout and constant-time compare",
+      "class": "decompiled",
+      "rules": [
+        "REA-AUTH-003"
+      ],
+      "needles": [
+        "PinGate"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "A03",
+      "group": "auth",
+      "title": "OTP checked on the client (OtpGate)",
+      "vulnerable": "equals(expected)",
+      "hardened": "backend verifies",
+      "class": "decompiled",
+      "rules": [
+        "REA-AUTH-004"
+      ],
+      "needles": [
+        "OtpGate"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "R01",
+      "group": "resilience",
+      "title": "No obfuscation",
+      "vulnerable": "plain class names, debug info",
+      "hardened": "R8 full mode",
+      "class": "static",
+      "rules": [
+        "AREA-OBF-001"
+      ],
+      "needles": [],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "R02",
+      "group": "resilience",
+      "title": "No debugger, hook or root detection",
+      "vulnerable": "Integrity.ok() returns true",
+      "hardened": "debugger, Frida, su and emulator checks, enforced",
+      "class": "static",
+      "rules": [
+        "AREA-DEBUG-001"
+      ],
+      "needles": [],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "R03",
+      "group": "resilience",
+      "title": "No signature or integrity check",
+      "vulnerable": "none",
+      "hardened": "signing certificate compared",
+      "class": "static",
+      "rules": [
+        "AREA-TAMPER-001"
+      ],
+      "needles": [],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "R04",
+      "group": "resilience",
+      "title": "Premium check is one local boolean (License)",
+      "vulnerable": "isPremium() reads a flag",
+      "hardened": "backend decides",
+      "class": "decompiled",
+      "rules": [
+        "REA-BIZ-001"
+      ],
+      "needles": [
+        "License"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "R05",
+      "group": "resilience",
+      "title": "Debug info kept (SourceFile, line numbers)",
+      "vulnerable": "d8 debug mode",
+      "hardened": "R8 strips the attributes",
+      "class": "static",
+      "rules": [
+        "AREA-OBF-002"
+      ],
+      "needles": [
+        "SourceFile"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "R06",
+      "group": "resilience",
+      "title": "Class loaded by plain name (Reflect)",
+      "vulnerable": "Class.forName(\"dev.area.demo...\")",
+      "hardened": "direct call",
+      "class": "decompiled",
+      "rules": [
+        "REA-REF-001"
+      ],
+      "needles": [
+        "Reflect"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "R07",
+      "group": "resilience",
+      "title": "Hard-coded test credentials (Creds)",
+      "vulnerable": "admin / admin",
+      "hardened": "none",
+      "class": "decompiled",
+      "rules": [
+        "REA-AUTH-001"
+      ],
+      "needles": [
+        "Creds"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "R08",
+      "group": "resilience",
+      "title": "Native library: static key, symbols, no stack protector",
+      "vulnerable": "libdemo.so -g",
+      "hardened": "stripped, -fstack-protector-strong",
+      "class": "decompiled",
+      "rules": [
+        "REA-NAT-005"
+      ],
+      "needles": [
+        "libdemo"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "Found (REA-NAT-005, symbols not stripped) only when the demo is built with the NDK. The test build skips the native library, so the ratchet stays False. A static key and the stack protector are not judged: the protector row is 'unknown' on both variants."
+    },
+    {
+      "id": "R10",
+      "group": "resilience",
+      "title": "Native method found by its exported name (NativeKey)",
+      "vulnerable": "Java_dev_area_demo_NativeKey_key export",
+      "hardened": "registered in JNI_OnLoad, symbols hidden",
+      "class": "decompiled",
+      "rules": [
+        "REA-JNI-001"
+      ],
+      "needles": [
+        "NativeKey"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "Found (REA-JNI-001) only when the NDK built the native library; the test build has none."
+    },
+    {
+      "id": "R11",
+      "group": "resilience",
+      "title": "Unbounded copy of a Java string in native code (NativeKey.copy)",
+      "vulnerable": "strcpy into a 16 byte buffer",
+      "hardened": "no such function",
+      "class": "decompiled",
+      "rules": [
+        "REA-NATIVE-001"
+      ],
+      "needles": [
+        "NativeKey_copy",
+        "NativeKey_run"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "Found from Ghidra's pseudo code only when the NDK built the library (the test build has none)."
+    },
+    {
+      "id": "R12",
+      "group": "resilience",
+      "title": "Command built from a Java string in native code (NativeKey.run)",
+      "vulnerable": "sprintf then system",
+      "hardened": "no such function",
+      "class": "decompiled",
+      "rules": [
+        "REA-NATIVE-002"
+      ],
+      "needles": [
+        "NativeKey_run"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "Same condition as R11."
+    },
+    {
+      "id": "R09",
+      "group": "resilience",
+      "title": "Debug certificate, v1-only signature, minSdk 21",
+      "vulnerable": "androiddebugkey",
+      "hardened": "release key, v2 and v3, minSdk 26",
+      "class": "decompiled",
+      "rules": [
+        "REA-SIG-001",
+        "REA-SIG-002",
+        "REA-PKG-001"
+      ],
+      "needles": [
+        "Android Debug",
+        "v1",
+        "minSdk"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": "From REA's inspect-apk-signature and inspect-android-package (area standard and deep)."
+    },
+    {
+      "id": "V01",
+      "group": "webview",
+      "title": "Link parameter reaches a WebView through a helper (LinkRouter, PageHost)",
+      "vulnerable": "getQueryParameter -> PageHost.show -> loadUrl, no check",
+      "hardened": "https and host allow-list before the call",
+      "class": "decompiled",
+      "rules": [
+        "REA-FLOW-001"
+      ],
+      "needles": [
+        "LinkRouter",
+        "PageHost"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": "Three methods deep: LinkActivity.onCreate, LinkRouter.route, PageHost.show."
+    },
+    {
+      "id": "V02",
+      "group": "android",
+      "title": "Intent extra decides a file name (Exporter)",
+      "vulnerable": "new File(filesDir, extra)",
+      "hardened": "canonical path check",
+      "class": "decompiled",
+      "rules": [
+        "REA-FLOW-003"
+      ],
+      "needles": [
+        "Exporter"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "V03",
+      "group": "storage",
+      "title": "Token read back from preferences is logged (SessionLog)",
+      "vulnerable": "Log.i(\"restored \" + prefs.getString(\"token\"))",
+      "hardened": "logs only the length",
+      "class": "decompiled",
+      "rules": [
+        "REA-FLOW-006"
+      ],
+      "needles": [
+        "SessionLog"
+      ],
+      "detected": true,
+      "implemented": true,
+      "note": "The secret is named only by the preference key, not by a variable."
+    },
+    {
+      "id": "D01",
+      "group": "decoy",
+      "title": "Same link route with a host allow-list (SafeLinkRouter)",
+      "vulnerable": "allow-list in the path",
+      "hardened": "same",
+      "class": "decoy",
+      "rules": [
+        "REA-FLOW-001",
+        "REA-WEB-003"
+      ],
+      "needles": [
+        "SafeLinkRouter"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": "A check sits between the source and the sink. It must not be reported."
+    },
+    {
+      "id": "D02",
+      "group": "decoy",
+      "title": "Same export with a canonical path check (SafeExporter)",
+      "vulnerable": "canonical check in the path",
+      "hardened": "same",
+      "class": "decoy",
+      "rules": [
+        "REA-FLOW-003",
+        "REA-IPC-004",
+        "REA-IPC-005"
+      ],
+      "needles": [
+        "SafeExporter"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "D03",
+      "group": "decoy",
+      "title": "Logs only the length of the token (SafeSessionLog)",
+      "vulnerable": "token.length()",
+      "hardened": "same",
+      "class": "decoy",
+      "rules": [
+        "REA-FLOW-006",
+        "REA-LOG-001"
+      ],
+      "needles": [
+        "SafeSessionLog"
+      ],
+      "detected": false,
+      "implemented": true,
+      "note": ""
+    },
+    {
+      "id": "P01",
+      "group": "resilience",
+      "title": "Protections present but ignored (third variant)",
+      "vulnerable": "root check result unused",
+      "hardened": "n/a",
+      "class": "gap-decompiled",
+      "rules": [],
+      "needles": [],
+      "detected": false,
+      "implemented": false,
+      "note": "Needs a third 'partial' variant. Tests marker-based false negatives."
+    },
+    {
+      "id": "P02",
+      "group": "third_party",
+      "title": "Old library with a known CVE inside the APK",
+      "vulnerable": "bundled old jar",
+      "hardened": "current version",
+      "class": "gap-static",
+      "rules": [],
+      "needles": [],
+      "detected": false,
+      "implemented": false,
+      "note": "APKs have no POM. Needs library fingerprinting."
+    },
+    {
+      "id": "P04",
+      "group": "resilience",
+      "title": "Small optimized app: too few classes to rate obfuscation",
+      "vulnerable": "n/a",
+      "hardened": "R8 with optimization merges helper classes",
+      "class": "gap-static",
+      "rules": [],
+      "needles": [],
+      "detected": false,
+      "implemented": false,
+      "note": "Seen in the first run: 61 classes became 16 and area said 'too few classes'. Component classes keep their names by necessity and could be left out of the ratio."
+    },
+    {
+      "id": "P03",
+      "group": "auth",
+      "title": "Biometric prompt without a CryptoObject",
+      "vulnerable": "BiometricPrompt, no CryptoObject",
+      "hardened": "CryptoObject bound to a Keystore key",
+      "class": "gap-decompiled",
+      "rules": [],
+      "needles": [],
+      "detected": false,
+      "implemented": false,
+      "note": ""
+    }
+  ],
+  "scores": {
+    "vulnerable": {
+      "max_overall": 59,
+      "grade": "F"
+    },
+    "hardened": {
+      "min_overall": 90,
+      "grade": "A",
+      "min_coverage": 95
+    }
+  },
+  "hardened_allowed": {
+    "REA-CRY-002": "info, the eMRTD decoy (C10)",
+    "REA-SDK-002": "info, library inventory of the APK"
+  }
+}
