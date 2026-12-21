@@ -1,0 +1,16 @@
+name: Feature request
+description: A new check, target type, report or integration
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: The problem first, then the idea.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: area stays passive and defensive; ideas that need attack payloads or exploit steps are out of scope.
