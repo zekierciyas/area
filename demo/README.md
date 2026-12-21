@@ -3,8 +3,8 @@
 Two small Android apps that exist to test area against a known answer.
 
 - **vulnerable**: weaknesses added on purpose, listed in [EXPECTED.md](EXPECTED.md). Fake secrets and
-  fake endpoints (`*.invalid`). **Do not publish it.** Some of the fake keys look like real ones on
-  purpose, so a secret scanner on a public host may complain about this folder.
+  fake endpoints (`*.invalid`). **Never ship a build of it.** Some of the fake keys look like real ones on
+  purpose; none of them works anywhere. `.github/secret_scanning.yml` tells GitHub's scanner to skip this folder.
 - **hardened**: the same features done carefully, a reference for what area should leave alone. It is
   not a claim of being secure.
 
