@@ -3,7 +3,7 @@
 All notable changes to AREA are listed here. Each release has a `## X.Y.Z - YYYY-MM-DD` section, which the release
 workflow uses as its release notes. Changes that are not released yet are under Unreleased.
 
-## Unreleased
+## 0.3.0 - 2026-12-21
 
 ### Added
 
