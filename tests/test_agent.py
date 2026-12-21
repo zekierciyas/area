@@ -116,7 +116,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(res["imported"], 9)
         self.assertEqual(res["cost_usd"], 0.25)
         merged = json.loads(self.read("scan.agent.json"))
-        self.assertEqual(merged["method"]["agent"]["by"], "claude-code")
+        self.assertEqual(merged["method"]["agent"]["by"], "claude")
         self.assertTrue(any(f["id"] == "REA-LOGIC-003" and f["source"] == "rea" for f in merged["findings"]))
         self.assertIn({"event": "agent", "text": "Read app.js"}, self.events)
         self.assertIn({"event": "agent", "text": "not json at all"}, self.events)

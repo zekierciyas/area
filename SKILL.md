@@ -121,14 +121,16 @@ walk-through is in `docs/logic-review.md` and a worked example with expected out
 `examples/logic-review/`. Offer it after a deep scan of an app, or after any website or JS scan, because the
 built-in checks cannot see business logic.
 
-## Continuing with Claude outside the chat: `area agent`
+## Continuing outside the chat: `area agent`
 
 Inside Claude Code you are the agent, so follow the sections above. `area agent` is for users of the desktop app or a
-terminal who want the same work done by their own Claude Code without a chat: `area agent run <scan.json> --task
-logic|triage|report|fix --authorized` runs `claude -p` with read tools only (Edit only for `fix`, on a new git
-branch), no shell, web or MCP servers, and a spending cap, then imports the result into `<scan>.agent.json`.
-`area agent context` writes the same task folder and prompt for any other agent. Code is shared only with
-`--include-code`: ask before passing it, because it sends unmasked code to Anthropic.
+terminal who want the same work done without a chat, by an agent CLI or a local model: `area agent list` shows what
+is installed, and `area agent run <scan.json> --task logic|triage|report|fix --agent <id> --authorized` runs it
+(Claude Code with read tools only, Edit only for `fix` on a new git branch, no shell, web or MCP, a spending cap;
+Codex in its read-only sandbox; Ollama, LM Studio or llama.cpp with no tools), then imports the answer into
+`<scan>.agent.json`. `area agent context` writes the same task folder and prompt for any other agent. Code is shared
+only with `--include-code`: ask before passing it, because it sends unmasked code to the chosen provider (a local
+model keeps it on the user's machine or network).
 
 ## The reviewer report and reviewer notes
 

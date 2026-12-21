@@ -87,23 +87,28 @@ COMMANDS: List[Dict[str, Any]] = [
        "The Content-Security-Policy is built from the script origins the scan saw and starts as Report-Only. "
        "Enforce it once the browser reports are clean, then run area verify against the live address."],
       ["area harden site.json -o hardening"]),
-    C("agent", "advanced", "Optional: continue a scan with Claude (logic review, triage, summary, fixes)",
-      "area agent status|prompt|context|run|import <scan.json> [--task logic|triage|report|fix] [--include-code] "
-      "[--code dir] [--source repo] [--authorized]",
-      ["Not needed for a scan. Uses your own Claude Code (`claude`) and its sign-in; set AREA_CLAUDE to use "
-       "another path.",
+    C("agent", "advanced", "Optional: hand a scan to an agent CLI or a local model",
+      "area agent list|status|prompt|context|run|import <scan.json> [--agent id] [--model m] [--endpoint url] "
+      "[--task logic|triage|report|fix] [--include-code] [--code dir] [--source repo] [--authorized]",
+      ["Not needed for a scan. `list` shows every agent CLI and local model server found on this machine and what "
+       "each may do.",
+       "Agents: claude (Claude Code: read tools plus Write for the result file, Edit for fixes; no shell, web or MCP; "
+       "safe mode; a spending cap, --max-budget-usd, default 5), codex (`codex exec`, read-only sandbox, "
+       "workspace-write for fixes), gemini (headless, analysis tasks only), any CLI described in "
+       "~/.config/area/agents.json (AREA_AGENTS), and local models: ollama, lmstudio, llamacpp, or local with "
+       "--endpoint (Ollama or OpenAI-compatible, loopback or private network only, no tools, --max-context-chars).",
        "run: writes a task folder next to the scan (masked scan and reports; the code only with --include-code), "
-       "runs `claude -p` with read tools (plus Write for the result file, Edit for fixes), no shell, no web, no MCP "
-       "servers, safe mode and a spending cap (--max-budget-usd, default 5). The result goes through the import "
-       "check into <scan>.agent.json; the scan file is never changed.",
+       "hands the task to the agent and imports its answer through the import check into <scan>.agent.json; the "
+       "scan file is never changed. Each agent uses its own sign-in; AREA_<ID> sets a CLI's path.",
        "Tasks: logic (business logic flows), triage (confirm or refute the scan's findings against the code), "
-       "report (summary.md and reviewer notes, --lang en|tr), fix (edits a git repository on a new branch, "
-       "commits nothing, writes fix.diff and fix-summary.md).",
-       "context and prompt: the same folder and prompt for running Claude Code yourself "
-       "(start-claude.command) or for any other agent; import merges its agent-findings.json."],
-      ["area agent status",
+       "report (summary.md and reviewer notes, --lang en|tr), fix (CLI agents that can edit: a git repository on "
+       "a new branch, commits nothing, writes fix.diff and fix-summary.md).",
+       "context and prompt: the same folder and prompt for running an agent yourself (start-claude.command, or "
+       "TASK.md pasted anywhere); import merges its agent-findings.json."],
+      ["area agent list",
        "area agent run scan.json --task triage --authorized",
-       "area agent run scan.json --task logic --include-code --code ./web --authorized",
+       "area agent run scan.json --task logic --include-code --code ./web --agent codex --authorized",
+       "area agent run scan.json --task triage --agent ollama --model qwen2.5-coder:14b --authorized",
        "area agent run scan.json --task fix --source ~/src/app --authorized",
        "area agent context scan.json --task report --lang tr"]),
     C("diff", "fix", "Compare two scans or builds",

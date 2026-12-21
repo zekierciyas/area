@@ -1,4 +1,4 @@
-# Using area from Claude Code, Codex and other agents
+# Using area from Claude Code, Codex, other agents and local models
 
 ## Claude Code: the `/area` skill
 
@@ -48,43 +48,91 @@ flow and writes logic findings with numbered flow steps, verdicts and reviewer n
 
 ## Without a chat: `area agent` (optional)
 
-For people who scan in a terminal or in the desktop app and want their own Claude Code to take the next step. A scan
-never needs it.
+For people who scan in a terminal or in the desktop app and want an agent or a local model to take the next step.
+A scan never needs it.
 
-| Task | What Claude does | Writes | Needs |
+| Task | What the agent does | Writes | Needs |
 |---|---|---|---|
 | `triage` | opens the file each finding cites and confirms, refutes or adds context | verdicts, notes | nothing; code makes it better |
 | `logic` | follows the business flows (the `/area-logic-review` method) | `REA-LOGIC-*` findings with flow steps | `--include-code` |
 | `report` | a one-page summary for decision makers (`--lang en` or `tr`) and reviewer notes | `summary.md`, notes | nothing |
-| `fix` | edits the source to close the chosen findings | a new git branch, `fix.diff`, `fix-summary.md` | `--source <git repo>`, clean tree |
+| `fix` | edits the source to close the chosen findings | a new git branch, `fix.diff`, `fix-summary.md` | `--source <git repo>`, clean tree, an agent that can edit |
+
+### Which agents
+
+`area agent list` (or Setup in the desktop app) shows every agent area knows, whether it is ready, and what to
+install or start for the ones that are not. `area agent list --endpoint URL` also checks a server at another address. `--agent` picks one; the default is
+`claude`.
+
+| `--agent` | What area runs | Tasks | Limits area sets |
+|---|---|---|---|
+| `claude` | `claude -p` (Claude Code) | all four | Read, Grep, Glob, Write for the result file, Edit for `fix`; no shell, web or MCP; safe mode; `--max-budget-usd` (default 5) |
+| `codex` | `codex exec` (OpenAI Codex CLI), prompt on stdin | all four | `--sandbox read-only`, `workspace-write` for `fix`; the answer is read from its last message |
+| `gemini` | `gemini -p ... --output-format json` | triage, logic, report | none: area cannot make it read-only, so it runs in a folder that holds only the task data |
+| `ollama`, `lmstudio`, `llamacpp` | one chat request to the local server | triage, logic, report | no tools at all; loopback or private network addresses only |
+| `local` + `--endpoint URL` | the same, to any Ollama or OpenAI-compatible server you name | triage, logic, report | as above |
+| your id | a CLI from `agents.json` (below) | what you declare | none: area cannot limit its access |
+
+Cursor's agent, opencode, Aider, Goose and others are listed when found, but area has no checked headless profile
+for them: add them through `agents.json`. Each CLI uses its own sign-in; `AREA_<ID>` (for example `AREA_CODEX`) sets
+its path.
 
 ```bash
-area agent status                                            # is Claude Code installed?
-area agent run scan.json --task triage --authorized          # masked scan and reports only
-area agent run scan.json --task logic --include-code --code ./web --authorized
+area agent list                                              # what is installed and what each may do
+area agent run scan.json --task triage --authorized          # Claude Code, masked scan and reports only
+area agent run scan.json --task logic --include-code --code ./web --agent codex --authorized
+area agent run scan.json --task triage --agent ollama --model qwen2.5-coder:14b --authorized
+area agent run scan.json --task report --agent local --endpoint http://192.168.1.20:1234/v1 --authorized
 area agent run scan.json --task fix --source ~/src/app --authorized
 area agent context scan.json --task report -o task/          # the same folder and prompt, to run yourself
 area agent import scan.json --findings task/agent-findings.json
 ```
 
-How it is kept safe and repeatable:
+### Local models
 
-- **Your Claude Code, your sign-in.** area runs `claude -p` (override the path with `AREA_CLAUDE`). If it says it is
-  not signed in, run `claude` once in a terminal and use `/login`.
-- **Least tools.** Read, Grep and Glob, plus Write for the result file; `fix` adds Edit. Bash, web and MCP servers
-  are blocked, safe mode skips hooks and plugins, permission mode `dontAsk` denies anything else, and
-  `--max-budget-usd` (default 5) caps the cost.
+A local model has no tools, so area puts the data into the prompt: the masked scan, then numbered excerpts of the
+files each finding cites, then (for `logic`) whole files, until `--max-context-chars` (default 120000). Pick a model
+with a context window that large, or lower the limit. The reply must be the JSON object the prompt asks for; area
+reads it even inside a code fence. `AREA_LLM_TIMEOUT` (seconds, default 900) and `AREA_LLM_API_KEY` (sent as a
+Bearer token, for servers that want one) are optional. `area agent prompt ... --agent ollama` prints the exact text.
+
+### Your own agent: `agents.json`
+
+`~/.config/area/agents.json` (or the file `AREA_AGENTS` names) adds any CLI that can work headless:
+
+```json
+{"agents": [{
+  "id": "my-agent", "name": "My agent",
+  "command": ["my-agent", "--non-interactive", "--prompt-file", "{prompt_file}", "--model", "{model}"],
+  "prompt": "arg", "output": "stdout", "tasks": ["triage", "logic", "report"]
+}]}
+```
+
+- `command`: the program and its arguments. `{prompt_file}` is TASK.md, `{prompt}` its text, `{dir}` the task
+  folder, `{model}` the `--model` value. The program runs in the task folder.
+- `prompt`: `stdin` (default) sends the prompt on standard input; `arg` sends nothing there.
+- `output`: `stdout` (default) means the reply is the JSON answer; `file` means the agent writes
+  `agent-findings.json` into the task folder itself.
+- `tasks`: what it may do (default: triage, logic, report). Add `fix` only for a tool that edits files on purpose.
+
+Use the flags your tool documents for non-interactive runs. area cannot see what a custom command can reach, and
+`area agent list` says so.
+
+### How it is kept safe and repeatable
+
 - **What is sent.** The masked `scan.json` and the developer and reviewer reports. Decompiled code, pseudo code, the
-  website copy and a `--code` folder are added only with `--include-code`; they are not masked.
-- **Nothing is overwritten.** Results pass the `area import` check (evidence, ids, masking, confidence cap) into
-  `<scan>.agent.json`. The scan file and its score stay as they were. The next task starts from the agent result, so
-  tasks add up. `fix` refuses a repository with uncommitted changes, works on `area/claude-fix-<time>` and commits
-  nothing: review `fix.diff`, build, then `area verify`.
+  website copy and a `--code` folder are added only with `--include-code`; they are not masked. Agent CLIs send it
+  to their provider; local models keep it on your machine or network.
+- **Nothing is overwritten.** Answers pass the `area import` check (evidence, ids, masking, confidence cap) into
+  `<scan>.agent.json`, which records which agent wrote them. The scan file and its score stay as they were. The next
+  task starts from the agent result, so tasks add up. `fix` refuses a repository with uncommitted changes, works on
+  `area/claude-fix-<time>` and commits nothing: review `fix.diff`, build, then `area verify`.
 - **The target's text is data.** Every prompt says so, and the import check drops what lacks evidence.
+- **Sign-in stays with you.** area never asks for keys. If Claude Code says it is not signed in, run `claude` once in
+  a terminal and use `/login`; other CLIs have their own login command.
 
-The desktop app offers the same under Setup → Claude (off by default): "Continue with Claude after the scan" on the
-scan screen, and a "Continue with Claude" card on every result with Run, Open in Claude Code (Terminal, asks before
-each tool use) and Copy prompt.
+The desktop app offers the same: Setup lists every agent and local model found, and every result has a "Continue
+with an agent" card with an agent and model picker, Run, Open in Claude Code, Copy prompt and Save task folder.
 
 ## Codex and other agents
 

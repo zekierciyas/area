@@ -76,8 +76,14 @@ def _build_parser() -> argparse.ArgumentParser:
     hd.add_argument("scan_json")
     hd.add_argument("-o", "--out-dir", default="hardening", help="folder to write (default: hardening)")
 
-    ag = sub.add_parser("agent", help="optional: continue a scan with Claude (logic review, triage, report, fix)")
-    ag.add_argument("action", choices=("status", "prompt", "context", "run", "import"))
+    ag = sub.add_parser("agent", help="optional: continue a scan with an agent or a local model "
+                                      "(logic review, triage, report, fix)")
+    ag.add_argument("action", choices=("list", "status", "prompt", "context", "run", "import"))
+    ag.add_argument("--agent", default="claude", help="claude, codex, gemini, ollama, lmstudio, llamacpp, local or an "
+                                                      "id from agents.json (see `area agent list`)")
+    ag.add_argument("--endpoint", help="local model server address (Ollama or OpenAI-compatible), local network only")
+    ag.add_argument("--max-context-chars", type=int, default=None,
+                    help="local models: characters of data put into the prompt (default 120000)")
     ag.add_argument("scan_json", nargs="?")
     ag.add_argument("--task", choices=("logic", "triage", "report", "fix"), default="logic")
     ag.add_argument("--include-code", action="store_true",
@@ -86,7 +92,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--source", help="fix task: the git repository to change (a new branch is made)")
     ag.add_argument("--ids", help="fix task: comma-separated finding ids (default: open critical, high, medium)")
     ag.add_argument("--lang", choices=("en", "tr"), default="en", help="report task language")
-    ag.add_argument("--model", default=None, help="Claude model alias or id (default: opus)")
+    ag.add_argument("--model", default=None, help="model alias or id (Claude default: opus; local: the first one found)")
     ag.add_argument("--max-budget-usd", type=float, default=None, help="spending cap for one run (default 5)")
     ag.add_argument("-o", "--out-dir", help="context: folder to write (default: next to the scan)")
     ag.add_argument("--findings", help="import: an agent findings file to merge into <scan>.agent.json")
@@ -478,6 +484,22 @@ def _agent(args: argparse.Namespace) -> int:
     def out(data: Any, text: str) -> None:
         print(_json.dumps(data, indent=2) if args.json else text)
 
+    if args.action == "list":
+        from . import agent_providers
+
+        rows = agent_providers.detect(endpoint=args.endpoint)
+        if args.json:
+            print(_json.dumps(rows, indent=2))
+            return 0
+        for r in rows:
+            mark = "ready" if r["usable"] else ("found" if r["available"] else "not found")
+            extra = (" models: " + ", ".join(r["models"][:6])) if r["models"] else ""
+            print("%-10s %-26s %-9s %s%s" % (r["id"], r["name"], mark, r["path"] or "", extra))
+            print("%-10s %s" % ("", ("tasks: " + ", ".join(r["tasks"]) + ". " if r["tasks"] else "") + r["limits"]))
+            if r.get("setup"):
+                print("%-10s to use it: %s" % ("", r["setup"]))
+        print("\nCustom agents: %s (see docs/agents.md)" % agent_providers.custom_file())
+        return 0
     if args.action == "status":
         st = agent.status()
         out(st, ("claude: %s (%s)" % (st["path"], st["version"] or "version unknown")) if st["available"]
@@ -502,8 +524,22 @@ def _agent(args: argparse.Namespace) -> int:
         if args.action in ("prompt", "context"):
             _, work = agent.agent_paths(args.scan_json)
             dest = args.out_dir or os.path.join(work, args.task)
+            from . import agent_providers
+
+            reply = inline = False
+            if args.agent != "claude":
+                try:
+                    prov = agent_providers.resolve(args.agent, args.endpoint)
+                except agent_providers.ProviderError as e:
+                    raise agent.AgentError(str(e))
+                reply, inline = bool(prov.get("reply")), prov["kind"] == "local"
             info = agent.build_context(args.scan_json, args.task, dest, args.include_code, args.code, args.lang,
-                                       args.source, ids)
+                                       args.source, ids, reply=reply, inline=inline)
+            if inline and args.action == "prompt":
+                sys.stdout.write(open(info["prompt"], encoding="utf-8").read() + "\n\n" +
+                                 agent.inline_data(info["dir"], args.task,
+                                                   args.max_context_chars or agent.DEFAULT_CHARS) + "\n")
+                return 0
             if args.action == "prompt":
                 with open(info["prompt"], encoding="utf-8") as f:
                     sys.stdout.write(f.read())
@@ -525,8 +561,10 @@ def _agent(args: argparse.Namespace) -> int:
             else:
                 t.info(text)
         res = agent.run(args.scan_json, args.task, emit, args.include_code, args.code, args.lang, args.source, ids,
-                        args.model or agent.DEFAULT_MODEL,
-                        args.max_budget_usd if args.max_budget_usd is not None else agent.DEFAULT_BUDGET)
+                        args.model,
+                        args.max_budget_usd if args.max_budget_usd is not None else agent.DEFAULT_BUDGET,
+                        agent=args.agent, endpoint=args.endpoint,
+                        max_chars=args.max_context_chars or agent.DEFAULT_CHARS)
         if t.mode == "json":
             t.event(event="agent-done", **res)
         if args.json:
