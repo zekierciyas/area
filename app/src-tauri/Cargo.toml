@@ -1,6 +1,6 @@
 [package]
 name = "area-app"
-version = "0.2.0"
+version = "0.3.0"
 description = "Desktop app for area"
 license = "MIT"
 edition = "2021"

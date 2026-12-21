@@ -56,7 +56,7 @@ area doctor
 
 ```
 ✔ python         3.9.6
-✔ area           version 0.2.0
+✔ area           version 0.3.0
 ✔ area command   /Users/you/.local/bin/area
 ✔ Claude skill   linked
 ! REA            not installed

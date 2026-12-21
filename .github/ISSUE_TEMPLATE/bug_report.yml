@@ -22,7 +22,7 @@ body:
     id: version
     attributes:
       label: area version and platform
-      placeholder: "area 0.2.0, macOS 15, Python 3.12 (area --version, area doctor)"
+      placeholder: "area 0.3.0, macOS 15, Python 3.12 (area --version, area doctor)"
     validations:
       required: true
   - type: dropdown

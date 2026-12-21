@@ -1,7 +1,7 @@
 {
   "name": "area-app",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Desktop app for area, the anti-reverse-engineering auditor",
   "license": "MIT",
   "scripts": {
