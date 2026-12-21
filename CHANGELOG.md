@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `area agent`: besides Claude Code, runs tasks with Codex and Gemini CLI, any agent described in
+  `~/.config/area/agents.json`, and local models (Ollama, LM Studio, llama.cpp or any OpenAI-compatible server on
+  the local network). `area agent list` shows what is installed; the desktop app lists them and lets you pick the
+  agent and model.
+- New checks for the app's own JavaScript: login tokens kept in localStorage (AREA-JS-005), message listeners
+  without an origin check (AREA-JS-006), and page address or message data written into HTML (AREA-JS-007).
+- Fix: in the reviewer PDF the content no longer overlaps the cover, and a label stays on the page of its table.
+- CI runs on Linux and macOS, builds and installs the package, checks generated docs, the demo ratchet and the
+  desktop app; tagged releases draft a GitHub release with the package and the app. Contributing guide, code of
+  conduct, issue templates, the MIT License and third-party notices added.
+
 - `area pack`: saves a scan's reports, REA evidence, decompiled Java, Ghidra pseudo code, native binaries and site copy as
   a folder or zip, with a manifest and a guide for LLMs. The desktop app asks where to save reports and packs, and keeps
   the tool output of every scan so a pack can be made from History later.

@@ -23,9 +23,16 @@ src/area/
   compare.py lifecycle.py baseline.py   diff, fix, verify, baseline
   evidence.py audit.py                  evidence bundles, masking audit
   report/             model.py (neutral blocks), md.py html.py docx.py pdf.py sarif.py
+  agent.py            `agent`: task folders, runs agents and local models, imports their answers
+  agent_prompts.py    the task prompts (logic, triage, report, fix; en and tr)
+  agent_providers.py  agent CLIs and local model servers: detection, profiles, agents.json, HTTP calls
+  pack.py             `pack`: reports, evidence and decompiled code as one folder
+app/                  desktop app (Tauri 2): src-tauri/src/lib.rs (Rust), ui/ (HTML, JS, CSS)
+skills/               companion skills (area-logic-review)
+examples/             worked examples (logic-review)
 schemas/              JSON schemas
 tests/                unittest
-scripts/              render_docs.py, real_world_check.py
+scripts/              render_docs.py, release_check.py, real_world_check.py
 demo/                 two demo apps and their answer key
 docs/                 user documentation (commands.md is generated)
 ```

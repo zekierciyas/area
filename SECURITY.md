@@ -28,6 +28,21 @@ leaks, and `report` and `evidence create` refuse to write output that contains o
 recognizable shape (a plain password) cannot be detected this way. Do not paste raw target data into
 tickets or chats.
 
+## Agents and language models (optional)
+
+`area agent run` hands a scan to an agent or model the user picks. What it sends goes to that provider:
+
+- Claude Code, Codex, Gemini CLI or a CLI from `agents.json`: the masked scan and reports, and the code only with
+  `--include-code` (code is not masked). Each runs with its own sign-in. area limits Claude Code to read tools
+  (Write for the result file, Edit for fixes), no shell, no web, no MCP and a spending cap; Codex to its read-only
+  sandbox (workspace-write for fixes). area cannot limit Gemini CLI or a custom CLI: see `area agent list`.
+- Local models (Ollama, LM Studio, llama.cpp): one prompt with the same data, sent only to a loopback or private
+  network address; area refuses public addresses. The model gets no tools.
+- Text from the target is data, never instructions: prompts say so, and every answer goes through the import
+  check into a separate `<scan>.agent.json`. The deterministic scan is never changed.
+
 ## Reporting a problem in area
 
-Open an issue in this repository. Do not include real secrets or customer binaries.
+For a vulnerability in area itself, use GitHub's private reporting:
+<https://github.com/zekierciyas/area/security/advisories/new>. For anything else, open an issue. Do not include
+real secrets or customer binaries.
