@@ -110,3 +110,32 @@ written by hand and are deterministic.
 
 A change to weights, penalties or caps bumps `SCORING_VERSION` in `scoring.py`. `diff` warns when two
 scans use different versions.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request, on every push to `main` and by hand. It runs the tests on
+Linux and macOS with Python 3.9 and 3.13, builds and installs the package and scans the example with it, checks
+that `docs/commands.md` is current, checks the desktop app (`node --check`, `cargo check --locked`) and, on pull
+requests, the demo ratchet against the target branch. The ratchet is skipped when the target branch has no
+`demo/expected.json` yet. Dependabot opens monthly updates for the GitHub Actions, the app's npm packages and its
+Rust crates; the engine has no dependencies.
+
+## Releasing
+
+A release is only made when you push a `v*` tag, and it is never published on its own: the workflow makes a
+draft, and you publish it. Pushes to `main` and merged pull requests never make a release.
+
+1. Set the new version in `pyproject.toml`, `src/area/__init__.py`, `app/package.json`, `app/package-lock.json`,
+   `app/src-tauri/tauri.conf.json`, `app/src-tauri/Cargo.toml` and `app/src-tauri/Cargo.lock`.
+   `tests/test_release.py` fails until they all agree.
+2. In `CHANGELOG.md`, move the items under `## Unreleased` into a new `## 0.3.0 - YYYY-MM-DD` section.
+   `python3 scripts/release_notes.py 0.3.0` prints what the release will say.
+3. Merge that into `main` and wait for CI to pass.
+4. Tag the merge commit on `main` and push the tag: `git tag v0.3.0 && git push origin v0.3.0`.
+5. `.github/workflows/release.yml` checks that the tag is on `main`, matches the version and has a CHANGELOG
+   section, runs the tests, builds the wheel, the sdist and the macOS app (unsigned, Apple silicon), and drafts
+   a release with them. Its notes are the CHANGELOG section, then the pull requests GitHub lists since the last
+   release, grouped by `.github/release.yml`.
+6. Read the draft under Releases, fix the text if needed, and press Publish.
+
+Nothing is uploaded to PyPI; the package is attached to the GitHub release.
