@@ -288,7 +288,13 @@ class HelpTests(unittest.TestCase):
         code, out, _ = run(["tools"])
         self.assertEqual(code, 0)
         self.assertIn("playbook", out)
-        code, out, _ = run(["tools", "detect", "/bin/ls"])
+        # A file with a 64-bit Mach-O header and no extension, so detection goes by the magic bytes.
+        # (Not a system binary: /bin/ls is Mach-O on macOS but ELF on Linux.)
+        with tempfile.TemporaryDirectory() as d:
+            macho = os.path.join(d, "libsample")
+            with open(macho, "wb") as f:
+                f.write(b"\xcf\xfa\xed\xfe" + b"\x00" * 28)
+            code, out, _ = run(["tools", "detect", macho])
         self.assertEqual(code, 0)
         self.assertEqual(out.strip(), "ios_dylib")
         code, out, _ = run(["tools", "nonsense"])
