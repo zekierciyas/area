@@ -18,14 +18,20 @@ to an `area` command you installed yourself. Scans are saved in
 What it does: scan a file, a folder or a website address at any level, watch the steps, read the findings with
 explain and fix steps, export a report, and open earlier reports. Event format: `schemas/progress-events.md`.
 
-## Claude (optional)
+## Agents and local models (optional)
 
-Off by default. Turn it on under Setup → Claude; it needs Claude Code installed and signed in on this Mac. Then the
-scan screen offers "Continue with Claude after the scan" (check the findings, logic review or summary), and every
-result has a "Continue with Claude" card: choose the task, whether the code may be shared, a source repository for
-fixes, then Run (live log, Cancel), Open in Claude Code (a Terminal session that asks before each tool use) or Copy
-prompt. The card says what is sent before anything is. Claude's findings are kept in a separate result; the banner
-switches between the plain scan and the scan with Claude's findings. How it works: [agents.md](agents.md).
+Setup lists every agent CLI (Claude Code, Codex, Gemini CLI, ones added in `agents.json`) and local model server
+(Ollama, LM Studio, llama.cpp) area knows, whether each is ready, what it may do and, when it is not ready, what to
+install or start; "Look again" refreshes it. Under "Local model server", enter the address of a server on another
+port or another machine of your local network and press Connect; it then appears in the agent list.
+Every result has a "Continue with an agent" card: pick the agent and the model (agents that are not ready are listed
+too, with what they need), the task (check the findings, logic
+review, summary, fixes), whether the code may be shared and a source repository for fixes, then Run (live log,
+Cancel), Open in Claude Code (a Terminal session that asks before each tool use), Copy prompt or Save task folder.
+The card says what is sent and where before anything is: to the agent's provider, or only to the local model.
+Tasks an agent cannot do are greyed out. Its findings are kept in a separate result; the banner switches between
+the plain scan and the scan with the agent's findings. "Continue with an agent after the scan" on the scan screen
+starts the chosen agent when the scan ends. How it works: [agents.md](agents.md).
 
 ## Saving reports and analysis packs
 

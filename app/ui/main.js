@@ -244,35 +244,131 @@ function warnUnmasked() {
   $("packWarn").hidden = ![...document.querySelectorAll("#packParts input:checked")].some((i) => risky.includes(i.value));
 }
 
-/* ---------- Claude (optional) ---------- */
-const TASK_DONE = { triage: "Checked the findings", logic: "Logic review", report: "Summary", fix: "Fixes" };
+/* ---------- Agents and local models (optional) ---------- */
+const TASK_DONE = { triage: "checked the findings", logic: "finished the logic review", report: "wrote the summary",
+  fix: "made the fixes" };
+const KIND_LABEL = { cli: "agent", custom: "custom agent", local: "local model", detected: "found, not set up" };
+let agents = [];
 
-function claudeUsable() { return claude.on && claude.available; }
+function selectedAgent() { return agents.find((a) => a.id === $("agentWho").value) || null; }
+function chosenAgent() { const a = selectedAgent(); return a && a.usable ? a : null; }
+function claudeUsable() { return claude.on && !!chosenAgent(); }
+
+const GROUPS = [
+  ["Ready", (a) => a.usable],
+  ["Agent CLIs, not installed", (a) => !a.usable && (a.kind === "cli" || a.kind === "custom")],
+  ["Local models, not running", (a) => !a.usable && a.kind === "local"],
+  ["Found, needs agents.json", (a) => !a.usable && a.kind === "detected"],
+];
+
+function stateText(a) {
+  if (a.usable) return a.kind === "local" ? a.models.length + " model(s)" : "ready";
+  return a.kind === "local" ? "not running" : a.kind === "detected" ? "needs setup" : "not installed";
+}
+
+/* every agent area knows, ready or not: the ones that are not ready say what to do */
+function fillPicker(sel, keep) {
+  sel.replaceChildren(...GROUPS.map(([label, test]) => {
+    const g = document.createElement("optgroup");
+    g.label = label;
+    g.append(...agents.filter((a) => a.id !== "agents-json" && test(a)).map((a) => {
+      const o = document.createElement("option");
+      o.value = a.id;
+      o.textContent = a.name + (a.usable && a.kind !== "local" ? "" : "  (" + stateText(a) + ")");
+      return o;
+    }));
+    return g;
+  }).filter((g) => g.children.length));
+  if (agents.some((a) => a.id === keep)) sel.value = keep;
+}
 
 async function loadClaudeStatus() {
-  try {
-    const st = await invoke("agent_status");
-    claude.available = !!st.available;
-    $("claudeStatus").textContent = st.available
-      ? "Claude Code found: " + st.path + (st.version ? " (" + st.version + ")" : "") + ". " + st.help
-      : "Claude Code was not found. " + st.help;
-  } catch (e) {
-    claude.available = false;
-    $("claudeStatus").textContent = String(e);
-  }
-  $("scanClaude").hidden = !claudeUsable();
+  const endpoint = localStorage.getItem("area.endpoint") || "";
+  $("localEndpoint").value = endpoint;
+  try { agents = await invoke("agent_list", { endpoint: endpoint || null }); }
+  catch (e) { agents = []; $("claudeStatus").textContent = String(e); }
+  claude.available = agents.some((a) => a.usable);
+  $("agentList").replaceChildren(...agents.map((a) => {
+    const li = document.createElement("li");
+    const dot = document.createElement("span");
+    dot.className = "dot " + (a.usable ? "ok" : a.available ? "" : "bad");
+    const name = document.createElement("b");
+    name.textContent = a.name;
+    const meta = document.createElement("span");
+    meta.className = "muted";
+    meta.textContent = "  " + KIND_LABEL[a.kind] + " · " + stateText(a) + (a.version ? " · " + a.version : "");
+    const why = document.createElement("div");
+    why.className = "note";
+    why.textContent = (a.tasks.length ? "Tasks: " + a.tasks.join(", ") + ". " : "") + a.limits;
+    li.append(dot, name, meta, why);
+    if (a.setup) {
+      const how = document.createElement("div");
+      how.className = "note setup";
+      how.textContent = "To use it: " + a.setup;
+      li.append(how);
+    }
+    return li;
+  }));
+  const ready = agents.filter((a) => a.usable).length;
+  $("claudeStatus").textContent = ready + " of " + agents.filter((a) => a.id !== "agents-json").length +
+    " ready. The others say what they need.";
+  const saved = localStorage.getItem("area.agent");
+  const keep = agents.some((a) => a.id === saved) ? saved : ((agents.find((a) => a.usable) || {}).id || "claude");
+  fillPicker($("agentWho"), keep);
+  fillPicker($("autoWho"), keep);
+  $("scanClaude").hidden = !claude.on;
+  onAgentChange();
+}
+
+async function connectLocal() {
+  const ep = $("localEndpoint").value.trim();
+  if (ep) localStorage.setItem("area.endpoint", ep); else localStorage.removeItem("area.endpoint");
+  if (ep) localStorage.setItem("area.agent", "local");
+  $("localStatus").textContent = ep ? "Looking for models at " + ep + "…" : "";
+  await loadClaudeStatus();
+  const row = agents.find((a) => a.id === "local");
+  $("localStatus").textContent = !ep ? "" : row && row.usable
+    ? "Connected: " + row.models.length + " model(s). It is now in the agent list as \"" + row.name + "\"."
+    : "Not connected. " + ((row && row.setup) || "");
+}
+
+/* model choices follow the agent: Claude has its two aliases, a local server lists its models, others take free text */
+function onAgentChange(ev) {
+  if (ev && ev.target && ev.target.id === "autoWho") $("agentWho").value = $("autoWho").value;
+  else $("autoWho").value = $("agentWho").value;
+  const sel = selectedAgent();
+  if (sel) localStorage.setItem("area.agent", sel.id);
+  const a = chosenAgent();
+  const setup = sel && !sel.usable ? (sel.name + " is not ready. " + (sel.setup || "")) : "";
+  $("agentSetup").hidden = !setup;
+  $("agentSetupText").textContent = setup;
+  $("autoSetup").hidden = !setup;
+  $("autoSetup").textContent = setup;
+  const dl = $("agentModels");
+  dl.replaceChildren(...((a && a.kind === "local") ? a.models : a && a.id === "claude" ? ["opus", "sonnet"] : [])
+    .map((m) => { const o = document.createElement("option"); o.value = m; return o; }));
+  $("agentModel").placeholder = !a ? "" : a.id === "claude" ? "Model (default: " + $("claudeModel").value + ")"
+    : a.kind === "local" ? "Model (default: " + (a.models[0] || "first found") + ")" : "Model (default: the agent's own)";
+  for (const o of $("agentTask").options) o.disabled = !!a && !a.tasks.includes(o.value);
+  if (a && !a.tasks.includes($("agentTask").value)) $("agentTask").value = a.tasks[0];
+  for (const o of $("autoTask").options) o.disabled = !!a && !a.tasks.includes(o.value);
+  agentPrivacyText();
   agentButtons();
 }
 
 function agentOpts(task, includeCode, code) {
+  const a = chosenAgent();
+  const typed = $("agentModel").value.trim();
   return {
+    agent: a ? a.id : "claude",
+    endpoint: a && a.id === "local" ? (localStorage.getItem("area.endpoint") || null) : null,
     task,
     include_code: includeCode,
     code: includeCode ? (code || null) : null,
     source: task === "fix" ? ($("agentSource").value.trim() || null) : null,
     ids: task === "fix" ? ($("agentIds").value.trim() || null) : null,
     lang: $("agentLang").value,
-    model: $("claudeModel").value,
+    model: typed || (a && a.id === "claude" ? $("claudeModel").value : null),
     budget: parseFloat($("claudeBudget").value) || 5,
   };
 }
@@ -284,23 +380,33 @@ function cardOpts() {
 
 function agentPrivacyText() {
   const task = $("agentTask").value;
+  const a = chosenAgent();
   const code = $("agentCode").checked || task === "fix";
   $("agentCodeRow").hidden = !$("agentCode").checked;
   $("agentSourceRow").hidden = task !== "fix";
   $("agentLangRow").hidden = task !== "report";
-  $("agentPrivacy").textContent = (code
-    ? "Sent to Anthropic through your Claude Code: the masked scan and reports, and the code it reads. Code is not masked and can hold real secrets."
-    : "Sent to Anthropic through your Claude Code: the masked scan and reports only.") +
-    " Limit $" + (parseFloat($("claudeBudget").value) || 5) + " per task. No shell, web or MCP tools." +
+  const what = code ? "the masked scan and reports, and the code it reads (code is not masked and can hold real secrets)"
+    : "the masked scan and reports only";
+  let where;
+  if (!a) where = "Run needs a ready agent. Copy prompt and Save task folder work with any agent and send nothing.";
+  else if (a.kind === "local") where = "Stays on this machine or network: one prompt to " + a.name + (a.id === "local" ? "" : " at " + a.path) +
+    " with " + what + ". The model gets no tools.";
+  else if (a.id === "claude") where = "Sent to Anthropic through your Claude Code: " + what + ". Limit $" +
+    (parseFloat($("claudeBudget").value) || 5) + " per task. No shell, web or MCP tools.";
+  else where = "Sent to the provider of " + a.name + " through its own sign-in: " + what + ". " + a.limits + ".";
+  $("agentPrivacy").textContent = where +
     (task === "logic" && !$("agentCode").checked ? " The logic review needs the code: tick the box above." : "");
 }
 
-/* Run and Open need Claude Code on this Mac; Copy prompt and Save task folder work with any agent. */
+/* Run needs a ready agent; Open needs Claude Code; Copy prompt and Save task folder work with any agent. */
 function agentButtons() {
-  const ok = claude.available;
-  $("agentRun").disabled = agentBusy || !ok;
-  $("agentOpen").disabled = agentBusy || !ok;
-  $("agentNoClaude").hidden = ok;
+  const a = chosenAgent();
+  const hasClaude = agents.some((x) => x.id === "claude" && x.usable);
+  $("agentRun").disabled = agentBusy || !a;
+  $("agentRun").textContent = a ? "Run with " + a.name : "Run";
+  $("agentOpen").disabled = agentBusy || !hasClaude;
+  $("agentOpen").hidden = !hasClaude;
+  $("agentNoClaude").hidden = !!a || !$("agentSetup").hidden;
 }
 
 function setAgentBusy(on, text) {
@@ -339,9 +445,10 @@ async function refreshAgent(scan) {
   if (has) {
     const a = (scan.method && scan.method.agent) || {};
     $("agentBannerText").textContent = viewingAgent
-      ? "Showing the scan with Claude's findings (" + (a.imported || 0) + " added, marked REA-…). Scores include them."
-      : "This scan has a Claude result.";
-    $("agentSwitch").textContent = viewingAgent ? "Show the plain scan" : "Show with Claude's findings";
+      ? "Showing the scan with the agent's findings (" + (a.imported || 0) + " added by " + (a.by || "an agent") +
+        ", marked REA-…). Scores include them."
+      : "This scan has an agent result.";
+    $("agentSwitch").textContent = viewingAgent ? "Show the plain scan" : "Show with the agent's findings";
   }
   if (lastTarget && !/^https?:\/\//i.test(lastTarget) && !$("agentCodeDir").value) $("agentCodeDir").value = lastTarget;
   agentPrivacyText();
@@ -371,7 +478,8 @@ async function runAgent(opts) {
   $("agentTextTools").hidden = true;
   $("agentLog").replaceChildren();
   $("agentCard").hidden = false;
-  setAgentBusy(true, "Claude is working on: " + $("agentTask").querySelector("option[value=" + opts.task + "]").textContent);
+  const who = (agents.find((a) => a.id === opts.agent) || { name: "The agent" }).name;
+  setAgentBusy(true, who + " is working on: " + $("agentTask").querySelector("option[value=" + opts.task + "]").textContent);
   try {
     await invoke("start_agent", { opts, authorized: true });
   } catch (e) {
@@ -384,7 +492,7 @@ async function onAgentDone(p) {
   setAgentBusy(false);
   const r = p.result;
   if (p.code !== 0 || !r) {
-    $("agentMsg").textContent = "Claude did not finish: " + (p.error || "exit code " + p.code) ;
+    $("agentMsg").textContent = "The agent did not finish: " + (p.error || "exit code " + p.code) ;
     return;
   }
   const cost = r.cost_usd != null ? "  ·  $" + Number(r.cost_usd).toFixed(2) : "";
@@ -394,7 +502,8 @@ async function onAgentDone(p) {
     await showAgentText(r.summary_md || r.diff);
     return;
   }
-  const msg = TASK_DONE[r.task] + " done: " + r.imported + " finding(s) added, " + r.notes + " note(s)" +
+  const msg = (r.agent_name || r.agent || "The agent") + (r.model ? " (" + r.model + ")" : "") + " " + TASK_DONE[r.task] +
+    ". " + r.imported + " finding(s) added, " + r.notes + " note(s)" +
     (r.confirmed || r.refuted || r.context_verdicts ? ", verdicts " + r.confirmed + " confirmed / " + r.refuted + " refuted / " + r.context_verdicts + " context" : "") +
     (r.rejected && r.rejected.length ? ", " + r.rejected.length + " rejected by the import check" : "") + cost + ".";
   try { showResult(0, await invoke("open_scan_variant", { withAgent: true })); } catch (e) { addAgentLog(String(e), "error"); }
@@ -450,7 +559,7 @@ async function loadHistory() {
     const meta = document.createElement("span");
     meta.className = "muted";
     meta.style.display = "block";
-    meta.textContent = it.level + " level  ·  " + it.findings + " finding(s)" + (it.agent ? "  ·  Claude result" : "") +
+    meta.textContent = it.level + " level  ·  " + it.findings + " finding(s)" + (it.agent ? "  ·  agent result" : "") +
       "  ·  " + fmtTime(it.time);
     mid.append(name, meta);
     const score = document.createElement("span");
@@ -620,6 +729,12 @@ async function init() {
     agentPrivacyText();
   });
   $("agentCode").addEventListener("change", agentPrivacyText);
+  $("agentWho").addEventListener("change", onAgentChange);
+  $("autoWho").addEventListener("change", onAgentChange);
+  $("agentRefresh").addEventListener("click", loadClaudeStatus);
+  $("agentRecheck").addEventListener("click", loadClaudeStatus);
+  $("localConnect").addEventListener("click", connectLocal);
+  $("localEndpoint").addEventListener("keydown", (e) => { if (e.key === "Enter") connectLocal(); });
   $("pickAgentCode").addEventListener("click", () => pickInto(true, "agentCodeDir"));
   $("pickAgentSource").addEventListener("click", () => pickInto(true, "agentSource"));
   $("agentRun").addEventListener("click", () => runAgent(cardOpts()));

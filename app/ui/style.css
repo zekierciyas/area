@@ -123,3 +123,12 @@ button.ghost.light { color:#dfe7f2; border-color:#34445f; }
 label.inline { display:flex; gap:8px; align-items:center; font-size:13px; }
 label.inline input { width:80px; }
 [hidden] { display:none !important; }
+.agent-list { list-style:none; margin:8px 0; padding:0; }
+.agent-list li { padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
+.agent-list li .dot { display:inline-block; margin-right:8px; vertical-align:middle; }
+.agent-list li .note { margin:4px 0 0 17px; }
+.stack > select, .stack > input { display:block; width:100%; margin:4px 0 8px; box-sizing:border-box; }
+.agent-list li .note.setup { color: var(--teal); }
+.agent-setup { border:1px dashed var(--line); border-radius:8px; padding:8px 10px; margin:0 0 8px; }
+.agent-setup .note { margin:0 0 6px; }
+.row-input { display:flex; gap:8px; align-items:center; } .row-input input { flex:1; min-width:0; }

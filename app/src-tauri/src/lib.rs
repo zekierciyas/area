@@ -343,14 +343,27 @@ fn run_engine_stdout(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Every agent CLI and local model server the engine can see (`area agent list --json`).
 #[tauri::command]
-fn agent_status() -> Result<serde_json::Value, String> {
-    let text = run_engine_stdout(&["agent", "status", "--json"])?;
+fn agent_list(endpoint: Option<String>) -> Result<serde_json::Value, String> {
+    let mut args = vec!["agent".to_string(), "list".into(), "--json".into()];
+    if let Some(ep) = endpoint.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        // the engine refuses public addresses; here only the shape is checked
+        if !(ep.starts_with("http://") || ep.starts_with("https://")) || ep.len() > 200 || ep.chars().any(|c| c.is_whitespace()) {
+            return Err("The model server address must start with http:// or https://".into());
+        }
+        args.push("--endpoint".into());
+        args.push(ep);
+    }
+    let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let text = run_engine_stdout(&refs)?;
     serde_json::from_str(&text).map_err(|e| format!("{e}: {text}"))
 }
 
 #[derive(serde::Deserialize)]
 struct AgentOpts {
+    agent: Option<String>,
+    endpoint: Option<String>,
     task: String,
     include_code: bool,
     code: Option<String>,
@@ -365,6 +378,19 @@ fn agent_args(scan: &std::path::Path, o: &AgentOpts, action: &str) -> Result<Vec
     if !TASKS.contains(&o.task.as_str()) { return Err(format!("unknown task: {}", o.task)); }
     let mut a: Vec<String> = vec!["agent".into(), action.into(), scan.to_string_lossy().into_owned(),
                                   "--task".into(), o.task.clone(), "--json".into()];
+    if let Some(id) = o.agent.as_ref().filter(|s| !s.is_empty()) {
+        if !(id.len() < 32 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')) {
+            return Err("bad agent id".into());
+        }
+        a.push("--agent".into()); a.push(id.clone());
+    }
+    if let Some(ep) = o.endpoint.as_ref().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        // the engine refuses public addresses; here only the shape is checked
+        if !(ep.starts_with("http://") || ep.starts_with("https://")) || ep.len() > 200 || ep.chars().any(|c| c.is_whitespace()) {
+            return Err("The model server address must start with http:// or https://".into());
+        }
+        a.push("--endpoint".into()); a.push(ep);
+    }
     if o.include_code { a.push("--include-code".into()); }
     let path_opt = |v: &Option<String>| v.as_ref().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     if let Some(c) = path_opt(&o.code) {
@@ -386,7 +412,9 @@ fn agent_args(scan: &std::path::Path, o: &AgentOpts, action: &str) -> Result<Vec
         a.push("--lang".into()); a.push(l.clone());
     }
     if let Some(m) = o.model.as_ref().filter(|m| !m.is_empty()) {
-        if !m.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.') { return Err("bad model name".into()); }
+        if m.len() > 120 || !m.chars().all(|c| c.is_ascii_alphanumeric() || "-._:/@".contains(c)) {
+            return Err("bad model name".into());
+        }
         a.push("--model".into()); a.push(m.clone());
     }
     if let Some(b) = o.budget {
@@ -583,7 +611,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             engine_path, start_scan, cancel_scan, doctor, explain_finding, fix_finding, export_report,
             pack_options, export_pack, pick_save, reveal, pick, list_history, open_history, delete_history, set_engine, install_engine,
-            agent_status, start_agent, cancel_agent, agent_context, open_in_claude, read_agent_file, copy_text,
+            agent_list, start_agent, cancel_agent, agent_context, open_in_claude, read_agent_file, copy_text,
             open_scan_variant, has_agent_result
         ])
         .run(tauri::generate_context!())
