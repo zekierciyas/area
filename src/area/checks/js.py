@@ -263,6 +263,94 @@ def network_check(path: str) -> List[Finding]:
         limits="URL pattern match. Some URLs may be identifiers or documentation links.")]
 
 
+# ------------------------------------------------------------ code patterns (the app's own code, read only)
+
+TOKEN_STORE = re.compile(
+    rb"(?:localStorage|sessionStorage)\s*(?:\.setItem\(\s*|\[\s*)[\"'`]([^\"'`]{0,40}"
+    rb"(?:token|jwt|auth|session|secret|passw|bearer|refresh)[^\"'`]{0,40})[\"'`]", re.I)
+MSG_LISTENER = re.compile(rb"(?:window|self|globalThis)?\.?(?:addEventListener\(\s*[\"']message[\"']|onmessage\s*=)")
+WORKER_HINT = re.compile(rb"importScripts\(|WorkerGlobalScope|DedicatedWorker")
+HTML_SINK = re.compile(
+    rb"(?:\.(?:innerHTML|outerHTML)\s*\+?=|\.insertAdjacentHTML\(\s*[^,]{1,20},|document\.write(?:ln)?\(|"
+    rb"\beval\(|setTimeout\(\s*(?=[^,)]*\+)|new\s+Function\()"
+    rb"[^;\n]{0,160}?(location\.(?:hash|search|href)|document\.(?:URL|documentURI|referrer)|"
+    rb"URLSearchParams|\b(?:e|ev|evt|event|msg|message)\.data\b)")
+
+
+def _where(name: str, data: bytes, at: int) -> str:
+    line = data.count(b"\n", 0, at) + 1
+    text = data[at: at + 90].split(b"\n", 1)[0].decode("latin-1").strip()
+    return "%s:%d: %s" % (name, line, text)
+
+
+@check("js_code_patterns", JS_KINDS, [], quick=False)
+def code_patterns_check(path: str) -> List[Finding]:
+    """Three weak patterns in the app's own front-end code: tokens kept where any script can read them,
+    message listeners that take messages from any window, and page address or message data written into HTML."""
+    return list(_code_patterns(path))
+
+
+def _pattern_categories(path: str) -> List[Category]:
+    # A few patterns do not cover storage or exposure as a whole: a clean result claims nothing, a hit
+    # counts in its category.
+    return sorted({f.category for f in _code_patterns(path)}, key=lambda c: c.value)
+
+
+code_patterns_check.categories_for = _pattern_categories  # type: ignore[attr-defined]
+
+
+@functools.lru_cache(maxsize=8)
+def _code_patterns(path: str) -> Tuple[Finding, ...]:
+    store, listen, sink = [], [], []
+    for name, data in _tree(path).app_code():
+        if len(data) > 8 * 1024 * 1024:
+            continue
+        for m in TOKEN_STORE.finditer(data):
+            store.append(_where(name, data, m.start()))
+        if not WORKER_HINT.search(data):
+            for m in MSG_LISTENER.finditer(data):
+                body = data[m.end(): m.end() + 600]
+                if b"origin" not in body and b"source" not in body:
+                    listen.append(_where(name, data, m.start()))
+        for m in HTML_SINK.finditer(data):
+            sink.append(_where(name, data, m.start()))
+    out: List[Finding] = []
+    if store:
+        out.append(_finding(
+            "AREA-JS-005", "Login tokens are kept in localStorage or sessionStorage", Category.STORAGE,
+            Severity.MEDIUM, store[0].split(":", 1)[0], list_lines(sorted(set(store)), 6),
+            "Any script that runs in the page, including one injected through a single XSS bug or a compromised "
+            "dependency, can read these values and use the session elsewhere.",
+            "Keep session tokens in an HttpOnly, Secure, SameSite cookie set by the server, or keep them in memory "
+            "only.", "Set-Cookie: session=...; HttpOnly; Secure; SameSite=Lax; Path=/",
+            masvs="MASVS-STORAGE-1", effort="M", attacker="hours", conf=0.6,
+            limits="Key-name match (token, jwt, auth, session, ...). Values stored under other names are not seen."))
+    if listen:
+        out.append(_finding(
+            "AREA-JS-006", "A message listener does not check the sender's origin", Category.EXPOSURE,
+            Severity.MEDIUM, listen[0].split(":", 1)[0], list_lines(sorted(set(listen)), 6),
+            "Any site that opens or frames this page can send it messages, and the page acts on them as if they "
+            "came from a trusted window.",
+            "Compare event.origin with a fixed list of allowed origins before reading event.data.",
+            "window.addEventListener('message', (e) => {\n  if (e.origin !== 'https://app.example.com') return;\n"
+            "  handle(e.data);\n});", masvs="MASVS-PLATFORM-2", effort="S", attacker="hours", conf=0.5,
+            limits="Looks for an origin or source check in the listener's next lines. A check in another function "
+                   "is not seen; worker scripts are skipped."))
+    if sink:
+        out.append(_finding(
+            "AREA-JS-007", "Page address or message data is written into HTML or run as code", Category.EXPOSURE,
+            Severity.HIGH, sink[0].split(":", 1)[0], list_lines(sorted(set(sink)), 6),
+            "Parts of the address or of a message come from whoever made the link or sent the message. Written "
+            "into the page as HTML, or run as code, they can run script as your site (DOM-based XSS).",
+            "Write such values with textContent, or build elements with createElement. Never pass them to "
+            "innerHTML, document.write, eval or new Function. Add a strict Content-Security-Policy as a second "
+            "line of defence.", "el.textContent = new URLSearchParams(location.search).get('name') || '';",
+            masvs="MASVS-PLATFORM-2", effort="S", attacker="hours", conf=0.6,
+            limits="Same-statement pattern match. Data that passes through a variable first is not followed, and a "
+                   "sanitizer called in between is not recognised."))
+    return tuple(out)
+
+
 # ------------------------------------------------------------ electron settings
 
 _T = rb"(?:true|!0)"

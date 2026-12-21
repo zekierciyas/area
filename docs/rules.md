@@ -70,6 +70,9 @@ No MASVS control covers memory hardening directly. IOS-005 and IOS-006 use CODE-
 | AREA-JS-002 | Source maps are shipped | obfuscation | high | RESILIENCE-3 |
 | AREA-JS-003 | Secret or key files are shipped | secrets | high | CRYPTO-2 |
 | AREA-JS-004 | Cleartext http:// endpoints in code | network | low | NETWORK-1 |
+| AREA-JS-005 | Login tokens are kept in localStorage or sessionStorage | storage | medium | STORAGE-1 |
+| AREA-JS-006 | A message listener does not check the sender's origin | exposure | medium | PLATFORM-2 |
+| AREA-JS-007 | Page address or message data is written into HTML or run as code | exposure | high | PLATFORM-2 |
 | AREA-WEB-000 | Part of the site could not be fetched (inconclusive) | exposure | info | none |
 | AREA-WEB-001 | No Content-Security-Policy, a report-only one, or one that does not stop injected script | exposure | medium, low | PLATFORM-2 |
 | AREA-WEB-002 | No Strict-Transport-Security header, or a short max-age | network | medium, low | NETWORK-1 |

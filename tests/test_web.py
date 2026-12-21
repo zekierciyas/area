@@ -224,6 +224,30 @@ class WebJsTests(unittest.TestCase):
         self.assertEqual(sorted(k for k, c in s["categories"].items() if c["assessed"]),
                          ["network", "obfuscation", "secrets"])
 
+    def test_code_patterns(self):
+        bad = (READABLE_JS +
+               b"\nlocalStorage.setItem('access_token', res.token);\n"
+               b"window.addEventListener('message', (e) => { apply(e.data); });\n"
+               b"document.getElementById('out').innerHTML = 'Hi ' + location.hash.slice(1);\n")
+        p = os.path.join(self.d, "bad.js")
+        with open(p, "wb") as f:
+            f.write(bad)
+        r = run_scan(p, authorized=True)
+        found = {f.id: f for f in r.findings}
+        for e in ("AREA-JS-005", "AREA-JS-006", "AREA-JS-007"):
+            self.assertIn(e, found)
+        self.assertRegex(found["AREA-JS-007"].evidence.snippet, r"bad\.js:\d+: ")
+        good = (READABLE_JS +
+                b"\nlocalStorage.setItem('theme', 'dark');\n"
+                b"window.addEventListener('message', (e) => { if (e.origin !== ORIGIN) return; apply(e.data); });\n"
+                b"document.getElementById('out').textContent = 'Hi ' + location.hash.slice(1);\n")
+        p = os.path.join(self.d, "good.js")
+        with open(p, "wb") as f:
+            f.write(good)
+        ids = {f.id for f in run_scan(p, authorized=True).findings}
+        for e in ("AREA-JS-005", "AREA-JS-006", "AREA-JS-007"):
+            self.assertNotIn(e, ids)
+
     def test_map_only_target(self):
         p = os.path.join(self.d, "app.js.map")
         with open(p, "wb") as f:
