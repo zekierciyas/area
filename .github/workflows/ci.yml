@@ -62,7 +62,7 @@ jobs:
           area report scan.json -f md -o report.md
           area report scan.json -f sarif -o report.sarif
           area agent list
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: python-dist
           path: dist/
